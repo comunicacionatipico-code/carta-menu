@@ -97,14 +97,15 @@ export async function GET(
     }
 
     const pass = new PKPass(
-      {},
+      {
+        'pass.json': Buffer.from(JSON.stringify(passJson)),
+      },
       {
         signerCert: certBuffer,
         signerKey: certBuffer,
         signerKeyPassphrase: certPassword,
         wwdr: Buffer.from(process.env.APPLE_WWDR_CERT ?? '', 'base64'),
-      },
-      passJson
+      }
     )
 
     const buffer = await pass.getAsBuffer()
