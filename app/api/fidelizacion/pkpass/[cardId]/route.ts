@@ -7,6 +7,17 @@ const ICON_PNG = Buffer.from(
   'base64'
 )
 
+async function fetchLogoBuffer(url: string): Promise<Buffer | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return null
+    const ab = await res.arrayBuffer()
+    return Buffer.from(ab)
+  } catch {
+    return null
+  }
+}
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { cardId: string } }
@@ -46,20 +57,45 @@ export async function GET(
       return `rgb(${r}, ${g}, ${b})`
     }
 
-    const sellosTexto = `${tarjeta.sellos_actuales} / ${config.total_sellos}`
-    const progreso = Array.from({ length: config.total_sellos as number })
-      .map((_, i) => i < (tarjeta.sellos_actuales as number) ? config.emoji_sello : '○')
-      .join(' ')
+    // Build visual stamp progress: filled emoji + empty circles
+    const total = config.total_sellos as number
+    const actuales = tarjeta.sellos_actuales as number
+    const emoji = config.emoji_sello as string
+
+    // Split into rows of 5 for readability
+    const stampsPerRow = 5
+    const rows: string[] = []
+    for (let row = 0; row < Math.ceil(total / stampsPerRow); row++) {
+      const rowStart = row * stampsPerRow
+      const rowEnd = Math.min(rowStart + stampsPerRow, total)
+      const rowStr = Array.from({ length: rowEnd - rowStart })
+        .map((_, i) => rowStart + i < actuales ? emoji : '○')
+        .join(' ')
+      rows.push(rowStr)
+    }
+    const progresoVisual = rows.join('\n')
+    const sellosTexto = `${actuales} / ${total}`
+
+    // Fetch logo if available
+    const logoBuffer = config.logo_url ? await fetchLogoBuffer(config.logo_url as string) : null
+
+    // Determine text color (white vs black) based on background lightness
+    const bgColor = config.color_primario as string
+    const r = parseInt(bgColor.slice(1, 3), 16)
+    const g = parseInt(bgColor.slice(3, 5), 16)
+    const b = parseInt(bgColor.slice(5, 7), 16)
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    const fgColor = luminance > 0.5 ? 'rgb(0,0,0)' : 'rgb(255,255,255)'
 
     const passJson = {
       formatVersion: 1,
       passTypeIdentifier: passTypeId,
       serialNumber: tarjeta.id,
       teamIdentifier: teamId,
-      organizationName: 'Fielo',
+      organizationName: config.negocio_nombre ?? 'Fielo',
       description: config.nombre,
-      logoText: config.nombre,
-      foregroundColor: 'rgb(255,255,255)',
+      logoText: config.negocio_nombre ?? config.nombre,
+      foregroundColor: fgColor,
       backgroundColor: hexToRgb(config.color_primario),
       labelColor: hexToRgb(config.color_acento),
       storeCard: {
@@ -68,15 +104,17 @@ export async function GET(
         ],
         secondaryFields: [
           { key: 'reward', label: 'RECOMPENSA', value: config.recompensa },
-          { key: 'name', label: 'CLIENTE', value: `${tarjeta.nombre} ${tarjeta.apellido ?? ''}`.trim() },
+          { key: 'name', label: 'CLIENTE', value: `${tarjeta.nombre ?? ''} ${tarjeta.apellido ?? ''}`.trim() || '—' },
         ],
         auxiliaryFields: [
-          { key: 'progress', label: 'PROGRESO', value: progreso },
+          { key: 'progress', label: 'PROGRESO', value: progresoVisual },
         ],
         backFields: [
-          { key: 'info', label: 'Información', value: `Tarjeta de fidelización ${config.nombre}. Muestra este pase para sellar tu tarjeta.` },
-          { key: 'terms', label: 'Condiciones', value: 'Programa de fidelización gestionado por Fielo (fielo.app). Los sellos no son transferibles ni canjeables por dinero.' },
+          { key: 'info', label: 'Programa', value: `${config.nombre} — Muestra este pase para sellar tu tarjeta.` },
+          { key: 'reward_back', label: 'Recompensa', value: `${total} sellos = ${config.recompensa}` },
+          { key: 'terms', label: 'Condiciones', value: 'Los sellos no son transferibles ni canjeables por dinero.' },
           ...(tarjeta.email ? [{ key: 'email', label: 'Email', value: tarjeta.email }] : []),
+          ...(tarjeta.telefono ? [{ key: 'tel', label: 'Teléfono', value: tarjeta.telefono }] : []),
         ],
       },
       barcode: {
@@ -107,20 +145,25 @@ export async function GET(
 
     const certStr = normalizePem(certPem)
     const keyStr = normalizePem(keyPem)
-    const wwdrB64 = process.env.APPLE_WWDR_CERT ?? ''
-    const wwdrStr = wwdrB64.startsWith('-----')
-      ? wwdrB64
-      : Buffer.from(wwdrB64, 'base64').toString('utf-8')
+    const wwdrRaw = process.env.APPLE_WWDR_CERT ?? ''
+    const wwdrStr = normalizePem(wwdrRaw)
 
     console.log('[pkpass] cert line1:', certStr.split('\n')[0])
     console.log('[pkpass] key line1:', keyStr.split('\n')[0])
+    console.log('[pkpass] wwdr line1:', wwdrStr.split('\n')[0])
+
+    const passFiles: Record<string, Buffer> = {
+      'pass.json': Buffer.from(JSON.stringify(passJson)),
+      'icon.png': logoBuffer ?? ICON_PNG,
+      'icon@2x.png': logoBuffer ?? ICON_PNG,
+    }
+    if (logoBuffer) {
+      passFiles['logo.png'] = logoBuffer
+      passFiles['logo@2x.png'] = logoBuffer
+    }
 
     const pass = new PKPass(
-      {
-        'pass.json': Buffer.from(JSON.stringify(passJson)),
-        'icon.png': ICON_PNG,
-        'icon@2x.png': ICON_PNG,
-      },
+      passFiles,
       {
         signerCert: certStr,
         signerKey: keyStr,

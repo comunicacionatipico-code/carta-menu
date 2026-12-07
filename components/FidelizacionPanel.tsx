@@ -71,7 +71,20 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     negocio_lat: '',
     negocio_lng: '',
     notif_cercania: '¡Estás cerca! Visítanos hoy 👋',
+    logo_url: '',
   })
+  const [subiendoLogo, setSubiendoLogo] = useState(false)
+
+  const subirLogo = async (file: File) => {
+    setSubiendoLogo(true)
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('slug', slug)
+    const res = await fetch('/api/fidelizacion/upload-logo', { method: 'POST', body: fd })
+    const data = await res.json()
+    if (res.ok) setForm(f => ({ ...f, logo_url: data.url }))
+    setSubiendoLogo(false)
+  }
 
   const crearConfig = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -81,6 +94,7 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
       ...form,
       negocio_lat: form.negocio_lat ? parseFloat(form.negocio_lat) : null,
       negocio_lng: form.negocio_lng ? parseFloat(form.negocio_lng) : null,
+      logo_url: form.logo_url || null,
     }
     const res = await fetch('/api/fidelizacion/config', {
       method: 'POST',
@@ -503,6 +517,30 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
           <h2 className="text-lg font-bold text-gray-900 mb-5">Nuevo programa de fidelización</h2>
           <form onSubmit={crearConfig} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
+              {/* Logo del negocio */}
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Logo del negocio (opcional)</label>
+                <div className="flex items-center gap-4">
+                  {form.logo_url ? (
+                    <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-gray-200 bg-gray-50 flex-shrink-0">
+                      <img src={form.logo_url} alt="Logo" className="w-full h-full object-contain p-1" />
+                      <button type="button" onClick={() => setForm(f => ({ ...f, logo_url: '' }))}
+                        className="absolute top-0.5 right-0.5 w-5 h-5 bg-white rounded-full text-gray-500 text-xs flex items-center justify-center shadow-sm border border-gray-200">×</button>
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center text-2xl flex-shrink-0">
+                      🏪
+                    </div>
+                  )}
+                  <label className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 border border-gray-200 rounded-xl text-sm cursor-pointer transition-colors ${subiendoLogo ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-50'}`}>
+                    <span>{subiendoLogo ? 'Subiendo...' : '↑ Subir imagen'}</span>
+                    <input type="file" accept="image/*" className="hidden" disabled={subiendoLogo}
+                      onChange={e => { const f = e.target.files?.[0]; if (f) subirLogo(f) }} />
+                  </label>
+                </div>
+                <p className="text-xs text-gray-400 mt-1.5">Aparecerá en la tarjeta Apple Wallet. PNG/JPG con fondo transparente recomendado.</p>
+              </div>
+
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Nombre del programa</label>
                 <input type="text" required value={form.nombre}
