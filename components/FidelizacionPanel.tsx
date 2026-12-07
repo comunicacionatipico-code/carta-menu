@@ -1,8 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import QRCode from 'qrcode'
-import { useEffect } from 'react'
 
 type Config = {
   id: string
@@ -16,16 +15,24 @@ type Config = {
   color_acento: string
   emoji_sello: string
   activa: boolean
+  negocio_lat: number | null
+  negocio_lng: number | null
+  notif_cercania: string | null
 }
 
 type Tarjeta = {
   id: string
   nombre: string | null
+  apellido: string | null
   email: string | null
+  telefono: string | null
+  direccion: string | null
   sellos_actuales: number
   tarjetas_completadas: number
+  acepta_notificaciones: boolean
   config_id: string
   created_at: string
+  ultimo_sello: string | null
 }
 
 type Props = {
@@ -34,20 +41,23 @@ type Props = {
   tarjetasIniciales: Tarjeta[]
 }
 
-const EMOJIS = ['⭐', '☕', '🍕', '✂️', '🛍️', '🏋️', '💅', '🍺', '🎯', '❤️']
+const EMOJIS = ['⭐', '☕', '🍕', '✂️', '🛍️', '🏋️', '💅', '🍺', '🎯', '❤️', '🥐', '🍜']
 
 export default function FidelizacionPanel({ slug, configsIniciales, tarjetasIniciales }: Props) {
   const [configs, setConfigs] = useState<Config[]>(configsIniciales)
   const [tarjetas] = useState<Tarjeta[]>(tarjetasIniciales)
-  const [vista, setVista] = useState<'lista' | 'nueva' | 'sellar'>('lista')
-  const [configActiva, setConfigActiva] = useState<Config | null>(configs[0] ?? null)
-  const [qrNegocio, setQrNegocio] = useState('')
+  const [vista, setVista] = useState<'programas' | 'clientes' | 'nueva' | 'sellar' | 'notificar'>('programas')
+  const [guardando, setGuardando] = useState(false)
   const [sellando, setSellando] = useState(false)
-  const [resultadoSello, setResultadoSello] = useState<{ recompensa: string | null; sellos: number; total: number } | null>(null)
   const [tarjetaIdInput, setTarjetaIdInput] = useState('')
+  const [resultadoSello, setResultadoSello] = useState<{ recompensa: string | null; sellos: number; total: number; nombre?: string } | null>(null)
   const [errorSello, setErrorSello] = useState('')
+  const [filtroBusqueda, setFiltroBusqueda] = useState('')
+  const [mensajeNotif, setMensajeNotif] = useState('')
+  const [enviadoNotif, setEnviadoNotif] = useState<{ destinatarios: number; mensaje: string } | null>(null)
+  const [enviandoNotif, setEnviandoNotif] = useState(false)
+  const [configSeleccionada, setConfigSeleccionada] = useState<string>('')
 
-  // Form state
   const [form, setForm] = useState({
     nombre: '',
     total_sellos: 10,
@@ -58,29 +68,29 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     color_primario: '#1a1a1a',
     color_acento: '#c9a96e',
     emoji_sello: '⭐',
+    negocio_lat: '',
+    negocio_lng: '',
+    notif_cercania: '¡Estás cerca! Visítanos hoy 👋',
   })
-  const [guardando, setGuardando] = useState(false)
-
-  useEffect(() => {
-    if (!configActiva) return
-    const url = `${window.location.origin}/c/nueva?config=${configActiva.id}`
-    QRCode.toDataURL(url, { width: 220, margin: 2, color: { dark: configActiva.color_primario, light: '#ffffff' } })
-      .then(setQrNegocio)
-  }, [configActiva])
 
   const crearConfig = async (e: React.FormEvent) => {
     e.preventDefault()
     setGuardando(true)
+    const payload = {
+      negocio_slug: slug,
+      ...form,
+      negocio_lat: form.negocio_lat ? parseFloat(form.negocio_lat) : null,
+      negocio_lng: form.negocio_lng ? parseFloat(form.negocio_lng) : null,
+    }
     const res = await fetch('/api/fidelizacion/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ negocio_slug: slug, ...form }),
+      body: JSON.stringify(payload),
     })
     const data = await res.json()
     if (res.ok) {
       setConfigs(c => [data.config, ...c])
-      setConfigActiva(data.config)
-      setVista('lista')
+      setVista('programas')
     }
     setGuardando(false)
   }
@@ -91,7 +101,6 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     setErrorSello('')
     setResultadoSello(null)
 
-    // Extract UUID from URL if pasted
     const match = tarjetaIdInput.match(/\/c\/([0-9a-f-]{36})/)
     const tarjetaId = match ? match[1] : tarjetaIdInput.trim()
 
@@ -103,7 +112,14 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     const data = await res.json()
 
     if (res.ok) {
-      setResultadoSello({ recompensa: data.recompensa, sellos: data.sellos_actuales, total: data.total_sellos })
+      // Find customer name
+      const t = tarjetas.find(t => t.id === tarjetaId)
+      setResultadoSello({
+        recompensa: data.recompensa,
+        sellos: data.sellos_actuales,
+        total: data.total_sellos,
+        nombre: t ? `${t.nombre ?? ''} ${t.apellido ?? ''}`.trim() : undefined,
+      })
       setTarjetaIdInput('')
     } else {
       setErrorSello(data.error ?? 'Error al sellar')
@@ -111,35 +127,107 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     setSellando(false)
   }
 
-  const qrNuevaTarjeta = configActiva
-    ? `${typeof window !== 'undefined' ? window.location.origin : ''}/c/nueva?config=${configActiva.id}`
-    : ''
+  const enviarNotificacion = async () => {
+    if (!mensajeNotif.trim()) return
+    setEnviandoNotif(true)
+    const res = await fetch('/api/fidelizacion/notificar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        negocio_slug: slug,
+        config_id: configSeleccionada || undefined,
+        mensaje: mensajeNotif,
+      }),
+    })
+    const data = await res.json()
+    if (res.ok) {
+      setEnviadoNotif({ destinatarios: data.destinatarios, mensaje: mensajeNotif })
+      setMensajeNotif('')
+    }
+    setEnviandoNotif(false)
+  }
+
+  // CRM filter
+  const tarjetasFiltradas = tarjetas.filter(t => {
+    if (!filtroBusqueda) return true
+    const q = filtroBusqueda.toLowerCase()
+    return (
+      t.nombre?.toLowerCase().includes(q) ||
+      t.apellido?.toLowerCase().includes(q) ||
+      t.email?.toLowerCase().includes(q) ||
+      t.telefono?.includes(q)
+    )
+  })
+
+  const totalClientes = tarjetas.length
+  const clientesConNotif = tarjetas.filter(t => t.acepta_notificaciones).length
+  const totalSellos = tarjetas.reduce((acc, t) => acc + t.sellos_actuales, 0)
+  const tarjetasCompletadas = tarjetas.reduce((acc, t) => acc + t.tarjetas_completadas, 0)
+
+  const exportarCSV = () => {
+    const header = 'Nombre,Apellido,Email,Teléfono,Dirección,Sellos,Completadas,Acepta Notif,Fecha Alta'
+    const rows = tarjetas.map(t =>
+      [t.nombre, t.apellido, t.email, t.telefono, t.direccion, t.sellos_actuales, t.tarjetas_completadas, t.acepta_notificaciones ? 'Sí' : 'No', new Date(t.created_at).toLocaleDateString('es-ES')]
+        .map(v => `"${v ?? ''}"`)
+        .join(',')
+    )
+    const csv = [header, ...rows].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `clientes-${slug}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+  }
+
+  const TABS = [
+    { id: 'programas', label: '🎫 Programas' },
+    { id: 'clientes', label: `👥 Clientes (${totalClientes})` },
+    { id: 'sellar', label: '✅ Sellar' },
+    { id: 'notificar', label: '🔔 Notificar' },
+    { id: 'nueva', label: '+ Nuevo' },
+  ] as const
 
   return (
     <div>
+      {/* Stats strip */}
+      <div className="grid grid-cols-4 gap-3 mb-6">
+        {[
+          { label: 'Clientes', value: totalClientes },
+          { label: 'Con notif.', value: clientesConNotif },
+          { label: 'Sellos dados', value: totalSellos },
+          { label: 'Tarjetas completadas', value: tarjetasCompletadas },
+        ].map(s => (
+          <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4 text-center">
+            <p className="text-2xl font-bold text-gray-900">{s.value}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
       {/* Tabs */}
-      <div className="flex gap-2 mb-6">
-        {(['lista', 'nueva', 'sellar'] as const).map(v => (
+      <div className="flex gap-2 mb-6 flex-wrap">
+        {TABS.map(t => (
           <button
-            key={v}
-            onClick={() => setVista(v)}
+            key={t.id}
+            onClick={() => setVista(t.id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-              vista === v ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 border border-gray-200 hover:bg-gray-50'
+              vista === t.id ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 border border-gray-200 hover:bg-gray-50'
             }`}
           >
-            {v === 'lista' ? '🎫 Tarjetas activas' : v === 'nueva' ? '+ Nueva config' : '✅ Sellar'}
+            {t.label}
           </button>
         ))}
       </div>
 
-      {/* LISTA */}
-      {vista === 'lista' && (
+      {/* PROGRAMAS */}
+      {vista === 'programas' && (
         <div className="space-y-4">
           {configs.length === 0 ? (
             <div className="text-center py-16 text-gray-400">
               <p className="text-5xl mb-4">🎫</p>
-              <p className="font-medium">Aún no hay programas de fidelización</p>
-              <p className="text-sm mt-1">Crea el primero con el botón "Nueva config"</p>
+              <p className="font-medium">Sin programas aún</p>
+              <p className="text-sm mt-1">Crea el primero con "+ Nuevo"</p>
             </div>
           ) : (
             configs.map(config => {
@@ -147,14 +235,11 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
               const urlNueva = `${typeof window !== 'undefined' ? window.location.origin : ''}/c/nueva?config=${config.id}`
               return (
                 <div key={config.id} className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                  {/* Config header */}
                   <div className="flex items-center justify-between p-5"
-                    style={{ background: `linear-gradient(135deg, ${config.color_primario}15, ${config.color_acento}10)` }}>
+                    style={{ background: `linear-gradient(135deg, ${config.color_primario}12, ${config.color_acento}08)` }}>
                     <div className="flex items-center gap-3">
-                      <div
-                        className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
-                        style={{ backgroundColor: config.color_primario }}
-                      >
+                      <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
+                        style={{ backgroundColor: config.color_primario }}>
                         {config.emoji_sello}
                       </div>
                       <div>
@@ -166,34 +251,22 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
                       {config.activa ? 'Activa' : 'Inactiva'}
                     </span>
                   </div>
-
-                  {/* Stats + QR */}
                   <div className="p-5 grid grid-cols-2 gap-4">
                     <div>
-                      <p className="text-xs text-gray-500 mb-3">Clientes con tarjeta</p>
+                      <p className="text-xs text-gray-500 mb-1">Clientes con tarjeta</p>
                       <p className="text-3xl font-bold text-gray-900">{tarjetasDeEsta.length}</p>
-                      <p className="text-xs text-gray-400 mt-1">
-                        {tarjetasDeEsta.filter(t => t.tarjetas_completadas > 0).length} completadas
-                      </p>
-
                       <div className="mt-4">
                         <p className="text-xs text-gray-500 mb-2">Enlace para clientes</p>
-                        <div className="flex items-center gap-2">
-                          <input
-                            readOnly
-                            value={urlNueva}
-                            className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 w-full truncate"
-                          />
-                          <button
-                            onClick={() => { navigator.clipboard.writeText(urlNueva) }}
-                            className="text-xs px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors whitespace-nowrap"
-                          >
+                        <div className="flex gap-2">
+                          <input readOnly value={urlNueva}
+                            className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 flex-1 truncate" />
+                          <button onClick={() => navigator.clipboard.writeText(urlNueva)}
+                            className="text-xs px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors whitespace-nowrap">
                             Copiar
                           </button>
                         </div>
                       </div>
                     </div>
-
                     <div className="flex flex-col items-center">
                       <p className="text-xs text-gray-500 mb-2">QR para imprimir</p>
                       <QrCodeDisplay configId={config.id} colorPrimario={config.color_primario} />
@@ -206,48 +279,251 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
         </div>
       )}
 
+      {/* CLIENTES CRM */}
+      {vista === 'clientes' && (
+        <div>
+          <div className="flex items-center justify-between mb-4 gap-3">
+            <input
+              type="search"
+              value={filtroBusqueda}
+              onChange={e => setFiltroBusqueda(e.target.value)}
+              placeholder="Buscar por nombre, email o teléfono..."
+              className="flex-1 border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
+            />
+            <button
+              onClick={exportarCSV}
+              className="text-sm px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors whitespace-nowrap"
+            >
+              ↓ CSV
+            </button>
+          </div>
+
+          {tarjetasFiltradas.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <p className="text-4xl mb-3">👥</p>
+              <p>No hay clientes aún</p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-100">
+                      <th className="text-left px-5 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Cliente</th>
+                      <th className="text-left px-5 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Contacto</th>
+                      <th className="text-center px-4 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Sellos</th>
+                      <th className="text-center px-4 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Completadas</th>
+                      <th className="text-center px-4 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Notif.</th>
+                      <th className="text-left px-5 py-3 text-xs text-gray-400 font-medium uppercase tracking-wider">Alta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tarjetasFiltradas.map((t, i) => {
+                      const config = configs.find(c => c.id === t.config_id)
+                      return (
+                        <tr key={t.id} className={`border-b border-gray-50 hover:bg-gray-50/50 ${i % 2 === 0 ? '' : 'bg-gray-50/30'}`}>
+                          <td className="px-5 py-3.5">
+                            <p className="font-medium text-gray-900">{[t.nombre, t.apellido].filter(Boolean).join(' ')}</p>
+                            {t.direccion && <p className="text-xs text-gray-400 mt-0.5">{t.direccion}</p>}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {t.telefono && <p className="text-gray-700">{t.telefono}</p>}
+                            {t.email && <p className="text-xs text-gray-400">{t.email}</p>}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <span className="inline-flex items-center gap-1">
+                              <span className="font-semibold text-gray-900">{t.sellos_actuales}</span>
+                              <span className="text-gray-400 text-xs">/ {config?.total_sellos ?? '?'}</span>
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            {t.tarjetas_completadas > 0 ? (
+                              <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full text-xs font-medium">
+                                🎉 {t.tarjetas_completadas}
+                              </span>
+                            ) : (
+                              <span className="text-gray-300">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            {t.acepta_notificaciones
+                              ? <span className="text-green-500 text-lg">●</span>
+                              : <span className="text-gray-200 text-lg">●</span>
+                            }
+                          </td>
+                          <td className="px-5 py-3.5 text-xs text-gray-400">
+                            {new Date(t.created_at).toLocaleDateString('es-ES')}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SELLAR */}
+      {vista === 'sellar' && (
+        <div className="max-w-md space-y-4">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Sellar tarjeta</h2>
+            <p className="text-sm text-gray-500 mb-5">
+              Pega el enlace de la tarjeta del cliente (desde su móvil o QR escaneado).
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={tarjetaIdInput}
+                onChange={e => setTarjetaIdInput(e.target.value)}
+                placeholder="https://fielo.app/c/xxxx o UUID"
+                className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-gray-400"
+                onKeyDown={e => e.key === 'Enter' && sellarTarjeta()}
+              />
+              <button
+                onClick={sellarTarjeta}
+                disabled={sellando || !tarjetaIdInput.trim()}
+                className="px-5 py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1a1a1a' }}
+              >
+                {sellando ? '...' : '✅ Sellar'}
+              </button>
+            </div>
+          </div>
+
+          {errorSello && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">{errorSello}</div>
+          )}
+
+          {resultadoSello && (
+            <div
+              className="rounded-2xl p-6 text-center"
+              style={{
+                backgroundColor: resultadoSello.recompensa ? '#fffbeb' : '#f0fdf4',
+                border: `1px solid ${resultadoSello.recompensa ? '#fde68a' : '#bbf7d0'}`,
+              }}
+            >
+              {resultadoSello.recompensa ? (
+                <>
+                  <p className="text-4xl mb-2">🎉</p>
+                  <p className="font-bold text-gray-900 text-xl">¡Recompensa desbloqueada!</p>
+                  {resultadoSello.nombre && <p className="text-gray-600 mt-1">{resultadoSello.nombre}</p>}
+                  <p className="text-gray-700 mt-2 font-medium">{resultadoSello.recompensa}</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-4xl mb-2">✅</p>
+                  <p className="font-bold text-gray-900 text-lg">Sello añadido</p>
+                  {resultadoSello.nombre && <p className="text-gray-600 mt-1">{resultadoSello.nombre}</p>}
+                  <p className="text-gray-500 text-sm mt-1">
+                    {resultadoSello.sellos} de {resultadoSello.total} sellos
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* NOTIFICAR */}
+      {vista === 'notificar' && (
+        <div className="max-w-md space-y-4">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-1">Enviar notificación</h2>
+            <p className="text-sm text-gray-500 mb-5">
+              {clientesConNotif} cliente{clientesConNotif !== 1 ? 's' : ''} han aceptado recibir notificaciones.
+            </p>
+
+            {configs.length > 1 && (
+              <div className="mb-4">
+                <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Programa (opcional)</label>
+                <select
+                  value={configSeleccionada}
+                  onChange={e => setConfigSeleccionada(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none"
+                >
+                  <option value="">Todos los clientes</option>
+                  {configs.map(c => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="mb-4">
+              <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Mensaje</label>
+              <textarea
+                value={mensajeNotif}
+                onChange={e => setMensajeNotif(e.target.value)}
+                rows={3}
+                maxLength={150}
+                placeholder="Ej: ¡Hoy 2x1 en café! Visítanos antes de las 12h 🎉"
+                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-gray-400 resize-none"
+              />
+              <p className="text-xs text-gray-400 text-right mt-1">{mensajeNotif.length}/150</p>
+            </div>
+
+            <button
+              onClick={enviarNotificacion}
+              disabled={enviandoNotif || !mensajeNotif.trim() || clientesConNotif === 0}
+              className="w-full py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
+              style={{ backgroundColor: '#1a1a1a' }}
+            >
+              {enviandoNotif ? 'Enviando...' : `Enviar a ${configSeleccionada ? tarjetas.filter(t => t.config_id === configSeleccionada && t.acepta_notificaciones).length : clientesConNotif} clientes`}
+            </button>
+          </div>
+
+          {enviadoNotif && (
+            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+              <p className="font-semibold text-green-800">✅ Notificación registrada</p>
+              <p className="text-sm text-green-700 mt-1">
+                "{enviadoNotif.mensaje}" — {enviadoNotif.destinatarios} destinatario{enviadoNotif.destinatarios !== 1 ? 's' : ''}
+              </p>
+              <p className="text-xs text-green-600 mt-2">
+                Las notificaciones push a Apple Wallet se activan al configurar el certificado APNs.
+              </p>
+            </div>
+          )}
+
+          {/* Apple Wallet setup info */}
+          <div className="bg-gray-50 border border-gray-200 rounded-xl p-5">
+            <p className="font-semibold text-gray-700 text-sm mb-2">🍎 Notificaciones push en Apple Wallet</p>
+            <p className="text-xs text-gray-500 leading-relaxed">
+              Para que las notificaciones lleguen directamente al Wallet del cliente (cercanía al negocio, promociones), necesitas configurar el certificado de Apple Developer. Contacta con soporte de Fielo para activarlo.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* NUEVA CONFIG */}
       {vista === 'nueva' && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <h2 className="text-lg font-bold text-gray-900 mb-5">Nueva tarjeta de fidelización</h2>
+          <h2 className="text-lg font-bold text-gray-900 mb-5">Nuevo programa de fidelización</h2>
           <form onSubmit={crearConfig} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Nombre del programa</label>
-                <input
-                  type="text"
-                  required
-                  value={form.nombre}
+                <input type="text" required value={form.nombre}
                   onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))}
                   placeholder="Ej: Tarjeta Café"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                />
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
               </div>
 
               <div>
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Número de sellos</label>
-                <input
-                  type="number"
-                  min={2}
-                  max={20}
-                  required
-                  value={form.total_sellos}
+                <input type="number" min={2} max={20} required value={form.total_sellos}
                   onChange={e => setForm(f => ({ ...f, total_sellos: Number(e.target.value) }))}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                />
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
               </div>
 
               <div>
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Emoji del sello</label>
                 <div className="flex flex-wrap gap-2">
                   {EMOJIS.map(e => (
-                    <button
-                      key={e}
-                      type="button"
-                      onClick={() => setForm(f => ({ ...f, emoji_sello: e }))}
-                      className={`w-9 h-9 rounded-lg text-xl transition-all ${form.emoji_sello === e ? 'ring-2 ring-offset-1' : 'bg-gray-50 hover:bg-gray-100'}`}
-                      style={form.emoji_sello === e ? { ringColor: form.color_acento } : {}}
-                    >
+                    <button key={e} type="button" onClick={() => setForm(f => ({ ...f, emoji_sello: e }))}
+                      className={`w-9 h-9 rounded-lg text-xl transition-all ${form.emoji_sello === e ? 'bg-gray-900 scale-110' : 'bg-gray-50 hover:bg-gray-100'}`}>
                       {e}
                     </button>
                   ))}
@@ -256,23 +532,17 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
 
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa al completar</label>
-                <input
-                  type="text"
-                  required
-                  value={form.recompensa}
+                <input type="text" required value={form.recompensa}
                   onChange={e => setForm(f => ({ ...f, recompensa: e.target.value }))}
                   placeholder="Ej: Café gratis, 10% descuento..."
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                />
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
               </div>
 
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Tipo de recompensa</label>
-                <select
-                  value={form.tipo_recompensa}
+                <select value={form.tipo_recompensa}
                   onChange={e => setForm(f => ({ ...f, tipo_recompensa: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                >
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400">
                   <option value="tarjeta_completa">Solo al completar la tarjeta</option>
                   <option value="por_sello">También recompensa por sello</option>
                   <option value="ambos">Ambas (por sello + al completar)</option>
@@ -283,23 +553,16 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
                 <>
                   <div>
                     <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa por sello</label>
-                    <input
-                      type="text"
-                      value={form.recompensa_por_sello}
+                    <input type="text" value={form.recompensa_por_sello}
                       onChange={e => setForm(f => ({ ...f, recompensa_por_sello: e.target.value }))}
                       placeholder="Ej: Bebida gratis"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                    />
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
                   </div>
                   <div>
                     <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Cada cuántos sellos</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={form.cada_n_sellos}
+                    <input type="number" min={1} value={form.cada_n_sellos}
                       onChange={e => setForm(f => ({ ...f, cada_n_sellos: Number(e.target.value) }))}
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400"
-                    />
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
                   </div>
                 </>
               )}
@@ -307,12 +570,9 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
               <div>
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Color de fondo</label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={form.color_primario}
+                  <input type="color" value={form.color_primario}
                     onChange={e => setForm(f => ({ ...f, color_primario: e.target.value }))}
-                    className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer"
-                  />
+                    className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer" />
                   <span className="text-sm text-gray-500">{form.color_primario}</span>
                 </div>
               </div>
@@ -320,89 +580,54 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
               <div>
                 <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Color de acento</label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={form.color_acento}
+                  <input type="color" value={form.color_acento}
                     onChange={e => setForm(f => ({ ...f, color_acento: e.target.value }))}
-                    className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer"
-                  />
+                    className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer" />
                   <span className="text-sm text-gray-500">{form.color_acento}</span>
                 </div>
+              </div>
+
+              {/* Location for proximity notifications */}
+              <div className="col-span-2 pt-2 border-t border-gray-100">
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Notificación de cercanía (Apple Wallet)</p>
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Latitud</label>
+                    <input type="text" value={form.negocio_lat}
+                      onChange={e => setForm(f => ({ ...f, negocio_lat: e.target.value }))}
+                      placeholder="41.3851"
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Longitud</label>
+                    <input type="text" value={form.negocio_lng}
+                      onChange={e => setForm(f => ({ ...f, negocio_lng: e.target.value }))}
+                      placeholder="2.1734"
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                  </div>
+                </div>
+                <input type="text" value={form.notif_cercania}
+                  onChange={e => setForm(f => ({ ...f, notif_cercania: e.target.value }))}
+                  placeholder="Mensaje cuando el cliente esté cerca"
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                <p className="text-xs text-gray-400 mt-1.5">
+                  Puedes obtener las coordenadas buscando tu negocio en Google Maps → clic derecho → "¿Qué hay aquí?"
+                </p>
               </div>
             </div>
 
             <div className="flex gap-3 pt-2">
-              <button type="button" onClick={() => setVista('lista')} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm text-gray-500 hover:bg-gray-50 transition-colors">
+              <button type="button" onClick={() => setVista('programas')}
+                className="flex-1 py-3 rounded-xl border border-gray-200 text-sm text-gray-500 hover:bg-gray-50 transition-colors">
                 Cancelar
               </button>
-              <button
-                type="submit"
-                disabled={guardando}
+              <button type="submit" disabled={guardando}
                 className="flex-1 py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
-                style={{ backgroundColor: '#1a1a1a' }}
-              >
+                style={{ backgroundColor: '#1a1a1a' }}>
                 {guardando ? 'Guardando...' : 'Crear programa'}
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* SELLAR */}
-      {vista === 'sellar' && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 max-w-md">
-          <h2 className="text-lg font-bold text-gray-900 mb-2">Sellar tarjeta</h2>
-          <p className="text-sm text-gray-500 mb-6">
-            Pega el enlace de la tarjeta del cliente o escribe su ID.
-          </p>
-
-          <div className="flex gap-2 mb-4">
-            <input
-              type="text"
-              value={tarjetaIdInput}
-              onChange={e => setTarjetaIdInput(e.target.value)}
-              placeholder="https://fielo.app/c/xxxx o UUID"
-              className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-gray-400"
-              onKeyDown={e => e.key === 'Enter' && sellarTarjeta()}
-            />
-            <button
-              onClick={sellarTarjeta}
-              disabled={sellando || !tarjetaIdInput.trim()}
-              className="px-5 py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
-              style={{ backgroundColor: '#1a1a1a' }}
-            >
-              {sellando ? '...' : '✅ Sellar'}
-            </button>
-          </div>
-
-          {errorSello && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
-              {errorSello}
-            </div>
-          )}
-
-          {resultadoSello && (
-            <div
-              className="rounded-xl p-5 text-center"
-              style={{ backgroundColor: resultadoSello.recompensa ? '#fef9c3' : '#f0fdf4', border: resultadoSello.recompensa ? '1px solid #fde68a' : '1px solid #bbf7d0' }}
-            >
-              {resultadoSello.recompensa ? (
-                <>
-                  <p className="text-3xl mb-2">🎉</p>
-                  <p className="font-bold text-gray-900 text-lg">¡Recompensa desbloqueada!</p>
-                  <p className="text-gray-700 mt-1">{resultadoSello.recompensa}</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-3xl mb-2">✅</p>
-                  <p className="font-bold text-gray-900">Sello añadido</p>
-                  <p className="text-gray-500 text-sm mt-1">
-                    {resultadoSello.sellos} de {resultadoSello.total} sellos
-                  </p>
-                </>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -411,13 +636,10 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
 
 function QrCodeDisplay({ configId, colorPrimario }: { configId: string; colorPrimario: string }) {
   const [qr, setQr] = useState('')
-
   useEffect(() => {
     const url = `${window.location.origin}/c/nueva?config=${configId}`
-    QRCode.toDataURL(url, { width: 160, margin: 2, color: { dark: colorPrimario, light: '#ffffff' } })
-      .then(setQr)
+    QRCode.toDataURL(url, { width: 160, margin: 2, color: { dark: colorPrimario, light: '#ffffff' } }).then(setQr)
   }, [configId, colorPrimario])
-
   if (!qr) return <div className="w-24 h-24 bg-gray-100 rounded-xl" />
   return (
     <div className="rounded-xl overflow-hidden bg-white p-2 shadow-sm border border-gray-100">

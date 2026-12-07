@@ -22,9 +22,12 @@ export async function GET(req: NextRequest) {
 
 // POST /api/fidelizacion/tarjeta — customer creates their card
 export async function POST(req: NextRequest) {
-  const { config_id, nombre, email } = await req.json()
+  const { config_id, nombre, apellido, telefono, email, direccion, acepta_notificaciones } = await req.json()
 
   if (!config_id) return NextResponse.json({ error: 'config_id requerido' }, { status: 400 })
+  if (!nombre || !apellido || !telefono) {
+    return NextResponse.json({ error: 'Nombre, apellido y teléfono son obligatorios' }, { status: 400 })
+  }
 
   const supabase = getSupabase()
   if (!supabase) return NextResponse.json({ error: 'Error de servidor' }, { status: 500 })
@@ -40,18 +43,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Programa de fidelización no disponible' }, { status: 404 })
   }
 
-  // If email provided, check for existing card
-  if (email) {
-    const { data: existing } = await supabase
-      .from('tarjetas_cliente')
-      .select('id')
-      .eq('config_id', config_id)
-      .eq('email', email.toLowerCase().trim())
-      .single()
+  // If phone provided, check for existing card for this business
+  const { data: existing } = await supabase
+    .from('tarjetas_cliente')
+    .select('id')
+    .eq('config_id', config_id)
+    .eq('telefono', telefono.trim())
+    .single()
 
-    if (existing) {
-      return NextResponse.json({ tarjeta_id: existing.id, existing: true })
-    }
+  if (existing) {
+    return NextResponse.json({ tarjeta_id: existing.id, existing: true })
   }
 
   const { data: tarjeta, error } = await supabase
@@ -59,8 +60,12 @@ export async function POST(req: NextRequest) {
     .insert({
       config_id,
       negocio_slug: config.negocio_slug,
-      nombre: nombre?.trim() || null,
+      nombre: nombre.trim(),
+      apellido: apellido.trim(),
+      telefono: telefono.trim(),
       email: email ? email.toLowerCase().trim() : null,
+      direccion: direccion?.trim() || null,
+      acepta_notificaciones: acepta_notificaciones ?? false,
     })
     .select('id')
     .single()
