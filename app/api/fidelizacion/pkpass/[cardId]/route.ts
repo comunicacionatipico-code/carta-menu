@@ -96,8 +96,12 @@ export async function GET(
       } : {}),
     }
 
-    const certBuffer = Buffer.from(Buffer.from(certPem, 'base64').toString('utf-8').replace(/\\n/g, '\n'))
-    const keyBuffer = Buffer.from(Buffer.from(keyPem, 'base64').toString('utf-8').replace(/\\n/g, '\n'))
+    const certDecoded = Buffer.from(certPem, 'base64').toString('utf-8').replace(/\\n/g, '\n')
+    const keyDecoded = Buffer.from(keyPem, 'base64').toString('utf-8').replace(/\\n/g, '\n')
+    console.log('[pkpass] cert starts:', certDecoded.slice(0, 50))
+    console.log('[pkpass] key starts:', keyDecoded.slice(0, 50))
+    const certBuffer = Buffer.from(certDecoded)
+    const keyBuffer = Buffer.from(keyDecoded)
 
     const pass = new PKPass(
       {
