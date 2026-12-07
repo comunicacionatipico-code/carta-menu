@@ -18,6 +18,47 @@ async function fetchLogoBuffer(url: string): Promise<Buffer | null> {
   }
 }
 
+async function generateStripPng(config: {
+  color_primario: string
+  color_acento: string
+  emoji_sello: string
+  total_sellos: number
+}, actuales: number): Promise<Buffer> {
+  const width = 750
+  const height = 246
+  const cols = Math.min(config.total_sellos, 5)
+  const cellSize = 70
+  const gap = 12
+
+  const totalW = cols * cellSize + (cols - 1) * gap
+  const rows = Math.ceil(config.total_sellos / cols)
+  const totalH = rows * cellSize + (rows - 1) * gap
+  const startX = (width - totalW) / 2
+  const startY = (height - totalH) / 2
+
+  const circles = Array.from({ length: config.total_sellos }).map((_, i) => {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    const cx = startX + col * (cellSize + gap) + cellSize / 2
+    const cy = startY + row * (cellSize + gap) + cellSize / 2
+    const filled = i < actuales
+    const fill = filled ? config.color_acento : 'rgba(255,255,255,0.15)'
+    const textOpacity = filled ? 1 : 0.25
+    return `
+      <circle cx="${cx}" cy="${cy}" r="${cellSize / 2}" fill="${fill}" />
+      <text x="${cx}" y="${cy + 13}" text-anchor="middle" font-size="30" opacity="${textOpacity}">${config.emoji_sello}</text>
+    `
+  }).join('')
+
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+    <rect width="${width}" height="${height}" fill="${config.color_primario}"/>
+    ${circles}
+  </svg>`
+
+  const sharp = (await import('sharp')).default
+  return sharp(Buffer.from(svg)).png().toBuffer()
+}
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { cardId: string } }
@@ -78,6 +119,17 @@ export async function GET(
 
     // Fetch logo if available
     const logoBuffer = config.logo_url ? await fetchLogoBuffer(config.logo_url as string) : null
+
+    // Generate stamp grid strip image
+    const stripBuffer = await generateStripPng(
+      {
+        color_primario: config.color_primario as string,
+        color_acento: config.color_acento as string,
+        emoji_sello: config.emoji_sello as string,
+        total_sellos: total,
+      },
+      actuales
+    )
 
     // Determine text color (white vs black) based on background lightness
     const bgColor = config.color_primario as string
@@ -156,6 +208,8 @@ export async function GET(
       'pass.json': Buffer.from(JSON.stringify(passJson)),
       'icon.png': logoBuffer ?? ICON_PNG,
       'icon@2x.png': logoBuffer ?? ICON_PNG,
+      'strip.png': stripBuffer,
+      'strip@2x.png': stripBuffer,
     }
     if (logoBuffer) {
       passFiles['logo.png'] = logoBuffer

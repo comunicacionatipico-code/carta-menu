@@ -15,6 +15,7 @@ type Config = {
   color_acento: string
   emoji_sello: string
   negocio_nombre: string | null
+  logo_url: string | null
 }
 
 type Tarjeta = {
@@ -38,7 +39,6 @@ export default function TarjetaCliente({ tarjeta }: { tarjeta: Tarjeta }) {
     : `https://fielo.app/c/${tarjeta.id}`
 
   useEffect(() => {
-    // Check if on iOS (Apple Wallet available)
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
     setWalletDisponible(isIOS)
 
@@ -63,82 +63,106 @@ export default function TarjetaCliente({ tarjeta }: { tarjeta: Tarjeta }) {
   const total = config.total_sellos
   const progreso = Math.round((sellos / total) * 100)
   const nombreCompleto = [tarjeta.nombre, tarjeta.apellido].filter(Boolean).join(' ')
+  const cols = Math.min(total, 5)
+
+  // Luminance check for text color
+  const r = parseInt(config.color_primario.slice(1, 3), 16)
+  const g = parseInt(config.color_primario.slice(3, 5), 16)
+  const b = parseInt(config.color_primario.slice(5, 7), 16)
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  const textColor = lum > 0.5 ? 'rgba(0,0,0,0.9)' : 'rgba(255,255,255,0.9)'
+  const textMuted = lum > 0.5 ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.4)'
+  const cardBg = lum > 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.1)'
+  const cardBorder = lum > 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.15)'
 
   return (
     <div
       className="min-h-screen flex flex-col items-center justify-start py-10 px-4"
       style={{ backgroundColor: config.color_primario }}
     >
-      {/* Header */}
-      <div className="text-center mb-8">
-        <p className="text-xs uppercase tracking-widest mb-2" style={{ color: `${config.color_acento}99` }}>
-          Tarjeta de fidelización
-        </p>
-        <h1 className="text-2xl font-bold text-white">{config.nombre}</h1>
-        {config.negocio_nombre && (
-          <p className="text-sm mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{config.negocio_nombre}</p>
+      {/* Header con logo */}
+      <div className="text-center mb-6 w-full max-w-sm">
+        {config.logo_url ? (
+          <div className="flex justify-center mb-3">
+            <div className="w-20 h-20 rounded-2xl overflow-hidden bg-white/10 flex items-center justify-center p-1.5 shadow-lg">
+              <img src={config.logo_url} alt={config.negocio_nombre ?? config.nombre} className="w-full h-full object-contain" />
+            </div>
+          </div>
+        ) : (
+          <p className="text-5xl mb-3">{config.emoji_sello}</p>
         )}
+        {config.negocio_nombre && (
+          <h1 className="text-xl font-bold mb-0.5" style={{ color: textColor }}>{config.negocio_nombre}</h1>
+        )}
+        <p className="text-sm font-medium" style={{ color: textMuted }}>{config.nombre}</p>
         {nombreCompleto && (
-          <p className="text-sm mt-1 font-medium" style={{ color: 'rgba(255,255,255,0.7)' }}>
-            {nombreCompleto}
-          </p>
+          <p className="text-sm mt-1.5 font-semibold" style={{ color: textColor }}>{nombreCompleto}</p>
         )}
       </div>
 
-      {/* Card visual */}
+      {/* Tarjeta física */}
       <div
         className="w-full max-w-sm rounded-3xl p-6 mb-5 shadow-2xl"
-        style={{ backgroundColor: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)' }}
+        style={{ backgroundColor: cardBg, border: `1px solid ${cardBorder}`, backdropFilter: 'blur(10px)' }}
       >
-        {/* Progress numbers */}
-        <div className="flex items-baseline justify-between mb-4">
-          <div>
-            <span className="text-white font-bold text-4xl">{sellos}</span>
-            <span className="text-sm ml-1" style={{ color: 'rgba(255,255,255,0.4)' }}>sellos</span>
+        {/* Contador y progreso */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bold text-4xl" style={{ color: textColor }}>{sellos}</span>
+            <span className="text-sm" style={{ color: textMuted }}>/ {total} sellos</span>
           </div>
-          <span className="text-sm font-medium" style={{ color: config.color_acento }}>
-            {total - sellos} para la recompensa
+          <span className="text-xs font-semibold px-3 py-1.5 rounded-full" style={{ backgroundColor: config.color_acento, color: config.color_primario }}>
+            {total - sellos === 0 ? '¡Completa!' : `Faltan ${total - sellos}`}
           </span>
         </div>
 
-        {/* Progress bar */}
-        <div className="h-1.5 rounded-full mb-5" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
+        {/* Barra de progreso */}
+        <div className="h-1.5 rounded-full mb-5" style={{ backgroundColor: lum > 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.12)' }}>
           <div
             className="h-1.5 rounded-full transition-all duration-700"
             style={{ width: `${progreso}%`, backgroundColor: config.color_acento }}
           />
         </div>
 
-        {/* Stamp grid */}
+        {/* Cuadrícula de sellos - estilo referencia Pinterest */}
         <div
-          className="grid gap-2"
-          style={{ gridTemplateColumns: `repeat(${Math.min(total, 5)}, 1fr)` }}
+          className="grid gap-2.5 mb-5"
+          style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
         >
           {Array.from({ length: total }).map((_, i) => {
             const filled = i < sellos
             return (
               <div
                 key={i}
-                className="aspect-square rounded-xl flex items-center justify-center text-xl transition-all duration-300"
+                className="aspect-square rounded-xl flex items-center justify-center transition-all duration-300"
                 style={{
-                  backgroundColor: filled ? config.color_acento : 'rgba(255,255,255,0.08)',
+                  backgroundColor: filled ? config.color_acento : (lum > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)'),
+                  minHeight: 56,
                   transform: filled ? 'scale(1.04)' : 'scale(1)',
                 }}
               >
-                {filled ? config.emoji_sello : ''}
+                <span
+                  className="text-2xl leading-none select-none"
+                  style={{ opacity: filled ? 1 : 0.2 }}
+                >
+                  {config.emoji_sello}
+                </span>
               </div>
             )
           })}
         </div>
 
-        {/* Reward */}
-        <div className="mt-5 rounded-2xl p-4" style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
-          <p className="text-xs uppercase tracking-widest mb-1 text-center" style={{ color: `${config.color_acento}80` }}>
+        {/* Recompensa */}
+        <div
+          className="rounded-2xl p-4 text-center"
+          style={{ backgroundColor: lum > 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(0,0,0,0.2)' }}
+        >
+          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: `${config.color_acento}99` }}>
             Recompensa
           </p>
-          <p className="text-white font-semibold text-sm text-center">{config.recompensa}</p>
+          <p className="font-semibold text-sm" style={{ color: textColor }}>{config.recompensa}</p>
           {config.tipo_recompensa !== 'tarjeta_completa' && config.recompensa_por_sello && (
-            <p className="text-xs mt-1 text-center" style={{ color: 'rgba(255,255,255,0.35)' }}>
+            <p className="text-xs mt-1" style={{ color: textMuted }}>
               Cada {config.cada_n_sellos} sellos: {config.recompensa_por_sello}
             </p>
           )}
@@ -151,7 +175,7 @@ export default function TarjetaCliente({ tarjeta }: { tarjeta: Tarjeta }) {
         )}
       </div>
 
-      {/* Apple Wallet button */}
+      {/* Apple Wallet */}
       {walletDisponible && (
         <button
           onClick={descargarWallet}
@@ -167,12 +191,12 @@ export default function TarjetaCliente({ tarjeta }: { tarjeta: Tarjeta }) {
         </button>
       )}
 
-      {/* QR para que el negocio lo selle */}
+      {/* QR para sellar */}
       <div
         className="w-full max-w-sm rounded-3xl p-6 text-center"
-        style={{ backgroundColor: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}
+        style={{ backgroundColor: cardBg, border: `1px solid ${cardBorder}` }}
       >
-        <p className="text-xs uppercase tracking-widest mb-4" style={{ color: 'rgba(255,255,255,0.35)' }}>
+        <p className="text-xs uppercase tracking-widest mb-4" style={{ color: textMuted }}>
           Muéstrale este QR al negocio para sellar
         </p>
         {qrUrl && (
@@ -187,27 +211,25 @@ export default function TarjetaCliente({ tarjeta }: { tarjeta: Tarjeta }) {
             onClick={copiarEnlace}
             className="text-xs px-4 py-2 rounded-full transition-all"
             style={{
-              backgroundColor: copiado ? config.color_acento : 'rgba(255,255,255,0.1)',
-              color: copiado ? config.color_primario : 'rgba(255,255,255,0.6)',
+              backgroundColor: copiado ? config.color_acento : (lum > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)'),
+              color: copiado ? config.color_primario : textColor,
             }}
           >
             {copiado ? '✓ Copiado' : 'Copiar enlace'}
           </button>
           <button
             onClick={() => {
-              if (navigator.share) {
-                navigator.share({ title: config.nombre, url: cardUrl })
-              }
+              if (navigator.share) navigator.share({ title: config.nombre, url: cardUrl })
             }}
             className="text-xs px-4 py-2 rounded-full"
-            style={{ backgroundColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}
+            style={{ backgroundColor: lum > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)', color: textColor }}
           >
             Compartir
           </button>
         </div>
       </div>
 
-      <p className="text-xs mt-8" style={{ color: 'rgba(255,255,255,0.15)' }}>fielo.app</p>
+      <p className="text-xs mt-8" style={{ color: textMuted, opacity: 0.4 }}>fielo.app</p>
     </div>
   )
 }
