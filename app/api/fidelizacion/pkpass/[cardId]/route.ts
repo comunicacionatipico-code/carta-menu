@@ -52,7 +52,7 @@ export async function GET(
       .join(' ')
 
     const passJson = {
-      formatVersion: 1,
+      formatVersion: 1 as const,
       passTypeIdentifier: passTypeId,
       serialNumber: tarjeta.id,
       teamIdentifier: teamId,
