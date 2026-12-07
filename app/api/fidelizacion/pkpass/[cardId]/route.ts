@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabase } from '@/lib/supabase'
 
-// Apple Wallet .pkpass generation
-// Requires env vars: APPLE_PASS_CERT_P12 (base64), APPLE_PASS_CERT_PASSWORD, APPLE_TEAM_ID, APPLE_PASS_TYPE_ID
+// Minimal 1x1 white PNG for required icon files
+const ICON_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwADhQGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+)
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { cardId: string } }
 ) {
-  // Check if Apple Wallet is configured
-  const certBase64 = process.env.APPLE_PASS_CERT_P12
+  const certPem = process.env.APPLE_PASS_CERT_PEM
+  const keyPem = process.env.APPLE_PASS_KEY_PEM
   const teamId = process.env.APPLE_TEAM_ID
   const passTypeId = process.env.APPLE_PASS_TYPE_ID
 
-  if (!certBase64 || !teamId || !passTypeId) {
+  if (!certPem || !keyPem || !teamId || !passTypeId) {
     return NextResponse.json(
       { error: 'Apple Wallet no configurado. Contacta con el soporte de Fielo.' },
       { status: 503 }
@@ -35,10 +39,6 @@ export async function GET(
   try {
     const { PKPass } = await import('passkit-generator')
 
-    const certPassword = process.env.APPLE_PASS_CERT_PASSWORD ?? ''
-    const certBuffer = Buffer.from(certBase64, 'base64')
-
-    // Hex color helper
     const hexToRgb = (hex: string) => {
       const r = parseInt(hex.slice(1, 3), 16)
       const g = parseInt(hex.slice(3, 5), 16)
@@ -52,7 +52,7 @@ export async function GET(
       .join(' ')
 
     const passJson = {
-      formatVersion: 1 as const,
+      formatVersion: 1,
       passTypeIdentifier: passTypeId,
       serialNumber: tarjeta.id,
       teamIdentifier: teamId,
@@ -96,14 +96,18 @@ export async function GET(
       } : {}),
     }
 
+    const certBuffer = Buffer.from(Buffer.from(certPem, 'base64').toString('utf-8'))
+    const keyBuffer = Buffer.from(Buffer.from(keyPem, 'base64').toString('utf-8'))
+
     const pass = new PKPass(
       {
         'pass.json': Buffer.from(JSON.stringify(passJson)),
+        'icon.png': ICON_PNG,
+        'icon@2x.png': ICON_PNG,
       },
       {
         signerCert: certBuffer,
-        signerKey: certBuffer,
-        signerKeyPassphrase: certPassword,
+        signerKey: keyBuffer,
         wwdr: Buffer.from(process.env.APPLE_WWDR_CERT ?? '', 'base64'),
       }
     )
