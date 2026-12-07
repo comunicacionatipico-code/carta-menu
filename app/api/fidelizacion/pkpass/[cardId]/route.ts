@@ -109,7 +109,7 @@ export async function GET(
 
     const buffer = await pass.getAsBuffer()
 
-    return new NextResponse(buffer, {
+    return new NextResponse(buffer as unknown as BodyInit, {
       headers: {
         'Content-Type': 'application/vnd.apple.pkpass',
         'Content-Disposition': `attachment; filename="fielo-${tarjeta.id.slice(0, 8)}.pkpass"`,
