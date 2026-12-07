@@ -11,12 +11,12 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { cardId: string } }
 ) {
-  const certPem = process.env.APPLE_PASS_CERT_PEM
-  const keyPem = process.env.APPLE_PASS_KEY_PEM
+  const p12Base64 = process.env.APPLE_PASS_CERT_P12
+  const p12Password = process.env.APPLE_PASS_CERT_PASSWORD ?? ''
   const teamId = process.env.APPLE_TEAM_ID
   const passTypeId = process.env.APPLE_PASS_TYPE_ID
 
-  if (!certPem || !keyPem || !teamId || !passTypeId) {
+  if (!p12Base64 || !teamId || !passTypeId) {
     return NextResponse.json(
       { error: 'Apple Wallet no configurado. Contacta con el soporte de Fielo.' },
       { status: 503 }
@@ -96,18 +96,7 @@ export async function GET(
       } : {}),
     }
 
-    // Support both raw PEM and base64-encoded PEM
-    const decodePem = (val: string) => {
-      const trimmed = val.trim()
-      if (trimmed.startsWith('-----')) return trimmed.replace(/\\n/g, '\n')
-      return Buffer.from(trimmed, 'base64').toString('utf-8').replace(/\\n/g, '\n')
-    }
-    const certDecoded = decodePem(certPem)
-    const keyDecoded = decodePem(keyPem)
-    console.log('[pkpass] cert starts:', JSON.stringify(certDecoded.slice(0, 60)))
-    console.log('[pkpass] key starts:', JSON.stringify(keyDecoded.slice(0, 60)))
-    const certBuffer = Buffer.from(certDecoded)
-    const keyBuffer = Buffer.from(keyDecoded)
+    const p12Buffer = Buffer.from(p12Base64, 'base64')
 
     const pass = new PKPass(
       {
@@ -116,8 +105,9 @@ export async function GET(
         'icon@2x.png': ICON_PNG,
       },
       {
-        signerCert: certBuffer,
-        signerKey: keyBuffer,
+        signerCert: p12Buffer,
+        signerKey: p12Buffer,
+        signerKeyPassphrase: p12Password,
         wwdr: Buffer.from(process.env.APPLE_WWDR_CERT ?? '', 'base64'),
       }
     )
