@@ -18,6 +18,8 @@ type Config = {
   negocio_lat: number | null
   negocio_lng: number | null
   notif_cercania: string | null
+  logo_url: string | null
+  negocio_nombre: string | null
 }
 
 type Tarjeta = {
@@ -47,6 +49,9 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
   const [configs, setConfigs] = useState<Config[]>(configsIniciales)
   const [tarjetas] = useState<Tarjeta[]>(tarjetasIniciales)
   const [vista, setVista] = useState<'programas' | 'clientes' | 'nueva' | 'sellar' | 'notificar'>('programas')
+  const [editandoConfig, setEditandoConfig] = useState<Config | null>(null)
+  const [previsualizando, setPrevisualizando] = useState<Config | null>(null)
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [sellando, setSellando] = useState(false)
   const [tarjetaIdInput, setTarjetaIdInput] = useState('')
@@ -84,6 +89,24 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     const data = await res.json()
     if (res.ok) setForm(f => ({ ...f, logo_url: data.url }))
     setSubiendoLogo(false)
+  }
+
+  const guardarEdicion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editandoConfig) return
+    setGuardandoEdicion(true)
+    const { id, ...rest } = editandoConfig
+    const res = await fetch('/api/fidelizacion/config', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, ...rest }),
+    })
+    const data = await res.json()
+    if (res.ok) {
+      setConfigs(cs => cs.map(c => c.id === id ? data.config : c))
+      setEditandoConfig(null)
+    }
+    setGuardandoEdicion(false)
   }
 
   const crearConfig = async (e: React.FormEvent) => {
@@ -252,18 +275,35 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
                   <div className="flex items-center justify-between p-5"
                     style={{ background: `linear-gradient(135deg, ${config.color_primario}12, ${config.color_acento}08)` }}>
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
+                      <div className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0"
                         style={{ backgroundColor: config.color_primario }}>
-                        {config.emoji_sello}
+                        {config.logo_url
+                          ? <img src={config.logo_url} alt="" className="w-full h-full object-contain p-1" />
+                          : <span className="text-2xl">{config.emoji_sello}</span>
+                        }
                       </div>
                       <div>
                         <p className="font-semibold text-gray-900">{config.nombre}</p>
                         <p className="text-xs text-gray-500">{config.total_sellos} sellos → {config.recompensa}</p>
                       </div>
                     </div>
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${config.activa ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                      {config.activa ? 'Activa' : 'Inactiva'}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setPrevisualizando(config)}
+                        className="text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors"
+                      >
+                        👁 Ver
+                      </button>
+                      <button
+                        onClick={() => setEditandoConfig(config)}
+                        className="text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors"
+                      >
+                        ✏️ Editar
+                      </button>
+                      <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${config.activa ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                        {config.activa ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </div>
                   </div>
                   <div className="p-5 grid grid-cols-2 gap-4">
                     <div>
@@ -668,6 +708,182 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
           </form>
         </div>
       )}
+
+      {/* MODAL PREVISUALIZACIÓN */}
+      {previsualizando && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+          onClick={() => setPrevisualizando(null)}>
+          <div onClick={e => e.stopPropagation()} className="relative w-full max-w-sm">
+            <button onClick={() => setPrevisualizando(null)}
+              className="absolute -top-10 right-0 text-white opacity-70 hover:opacity-100 text-sm">✕ Cerrar</button>
+            <TarjetaPreview config={previsualizando} />
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDICIÓN */}
+      {editandoConfig && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          <div className="bg-white rounded-2xl w-full max-w-lg my-8 shadow-2xl">
+            <div className="flex items-center justify-between p-6 border-b border-gray-100">
+              <h2 className="text-lg font-bold text-gray-900">Editar programa</h2>
+              <button onClick={() => setEditandoConfig(null)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
+            </div>
+            <form onSubmit={guardarEdicion} className="p-6 space-y-4">
+              <div>
+                <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Logo del negocio</label>
+                <div className="flex items-center gap-4">
+                  {editandoConfig.logo_url ? (
+                    <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-gray-200 bg-gray-50 flex-shrink-0">
+                      <img src={editandoConfig.logo_url} alt="" className="w-full h-full object-contain p-1" />
+                      <button type="button" onClick={() => setEditandoConfig(c => c ? { ...c, logo_url: null } : c)}
+                        className="absolute top-0.5 right-0.5 w-5 h-5 bg-white rounded-full text-gray-500 text-xs flex items-center justify-center shadow-sm border border-gray-200">×</button>
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center text-2xl flex-shrink-0">🏪</div>
+                  )}
+                  <label className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 border border-gray-200 rounded-xl text-sm cursor-pointer hover:bg-gray-50">
+                    <span>{subiendoLogo ? 'Subiendo...' : '↑ Cambiar logo'}</span>
+                    <input type="file" accept="image/*" className="hidden" disabled={subiendoLogo} onChange={async e => {
+                      const f = e.target.files?.[0]; if (!f) return
+                      setSubiendoLogo(true)
+                      const fd = new FormData(); fd.append('file', f); fd.append('slug', slug)
+                      const res = await fetch('/api/fidelizacion/upload-logo', { method: 'POST', body: fd })
+                      const data = await res.json()
+                      if (res.ok) setEditandoConfig(c => c ? { ...c, logo_url: data.url } : c)
+                      setSubiendoLogo(false)
+                    }} />
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Nombre del programa</label>
+                  <input type="text" required value={editandoConfig.nombre}
+                    onChange={e => setEditandoConfig(c => c ? { ...c, nombre: e.target.value } : c)}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Número de sellos</label>
+                  <input type="number" min={2} max={20} required value={editandoConfig.total_sellos}
+                    onChange={e => setEditandoConfig(c => c ? { ...c, total_sellos: Number(e.target.value) } : c)}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Emoji del sello</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EMOJIS.map(e => (
+                      <button key={e} type="button" onClick={() => setEditandoConfig(c => c ? { ...c, emoji_sello: e } : c)}
+                        className={`w-8 h-8 rounded-lg text-lg transition-all ${editandoConfig.emoji_sello === e ? 'bg-gray-900' : 'bg-gray-50 hover:bg-gray-100'}`}>
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa al completar</label>
+                  <input type="text" required value={editandoConfig.recompensa}
+                    onChange={e => setEditandoConfig(c => c ? { ...c, recompensa: e.target.value } : c)}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Color fondo</label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={editandoConfig.color_primario}
+                      onChange={e => setEditandoConfig(c => c ? { ...c, color_primario: e.target.value } : c)}
+                      className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer" />
+                    <span className="text-sm text-gray-500">{editandoConfig.color_primario}</span>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Color acento</label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={editandoConfig.color_acento}
+                      onChange={e => setEditandoConfig(c => c ? { ...c, color_acento: e.target.value } : c)}
+                      className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer" />
+                    <span className="text-sm text-gray-500">{editandoConfig.color_acento}</span>
+                  </div>
+                </div>
+                <div className="col-span-2 flex items-center gap-3 p-3 rounded-xl bg-gray-50 border border-gray-100">
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" checked={editandoConfig.activa}
+                      onChange={e => setEditandoConfig(c => c ? { ...c, activa: e.target.checked } : c)}
+                      className="sr-only peer" />
+                    <div className="w-10 h-6 bg-gray-200 peer-checked:bg-gray-900 rounded-full transition-colors relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
+                  </label>
+                  <span className="text-sm text-gray-700 font-medium">Programa activo</span>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setEditandoConfig(null)}
+                  className="flex-1 py-3 rounded-xl border border-gray-200 text-sm text-gray-500 hover:bg-gray-50 transition-colors">
+                  Cancelar
+                </button>
+                <button type="submit" disabled={guardandoEdicion}
+                  className="flex-1 py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
+                  style={{ backgroundColor: '#1a1a1a' }}>
+                  {guardandoEdicion ? 'Guardando...' : 'Guardar cambios'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TarjetaPreview({ config }: { config: Config }) {
+  const cols = Math.min(config.total_sellos, 5)
+  const lum = (hex: string) => {
+    const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16)
+    return (0.299*r + 0.587*g + 0.114*b) / 255
+  }
+  const fg = lum(config.color_primario) > 0.5 ? '#000000' : '#ffffff'
+
+  return (
+    <div className="rounded-3xl overflow-hidden shadow-2xl" style={{ backgroundColor: config.color_primario }}>
+      <div className="px-6 pt-6 pb-4 flex items-center gap-3">
+        <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
+          {config.logo_url
+            ? <img src={config.logo_url} alt="" className="w-full h-full object-contain p-1" />
+            : <span className="text-2xl">{config.emoji_sello}</span>
+          }
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-bold text-base truncate" style={{ color: fg }}>{config.nombre}</p>
+          {config.negocio_nombre && <p className="text-xs opacity-50 truncate" style={{ color: fg }}>{config.negocio_nombre}</p>}
+        </div>
+      </div>
+
+      <div className="px-5 pb-4">
+        <div className="rounded-2xl p-4" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
+          <div className="grid gap-2 mb-3" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+            {Array.from({ length: config.total_sellos }).map((_, i) => (
+              <div key={i} className="aspect-square rounded-xl flex items-center justify-center text-xl"
+                style={{ backgroundColor: i === 0 ? config.color_acento : 'rgba(255,255,255,0.08)' }}>
+                <span style={{ opacity: i === 0 ? 1 : 0.2 }}>{config.emoji_sello}</span>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-between">
+            <p className="text-xs font-semibold" style={{ color: config.color_acento }}>1 sello</p>
+            <p className="text-xs opacity-40" style={{ color: fg }}>{config.total_sellos - 1} restantes</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 pb-5 flex items-center justify-between">
+        <div>
+          <p className="text-xs opacity-30 uppercase tracking-wider" style={{ color: fg }}>Recompensa</p>
+          <p className="text-sm font-semibold" style={{ color: config.color_acento }}>{config.recompensa}</p>
+        </div>
+        <div className="bg-white rounded-xl p-2">
+          <div className="w-14 h-14 bg-gray-100 rounded-lg flex items-center justify-center text-xs text-gray-300">QR</div>
+        </div>
+      </div>
     </div>
   )
 }
