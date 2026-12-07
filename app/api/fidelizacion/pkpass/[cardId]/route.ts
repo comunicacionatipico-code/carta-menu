@@ -96,10 +96,16 @@ export async function GET(
       } : {}),
     }
 
-    const certDecoded = Buffer.from(certPem, 'base64').toString('utf-8').replace(/\\n/g, '\n')
-    const keyDecoded = Buffer.from(keyPem, 'base64').toString('utf-8').replace(/\\n/g, '\n')
-    console.log('[pkpass] cert starts:', certDecoded.slice(0, 50))
-    console.log('[pkpass] key starts:', keyDecoded.slice(0, 50))
+    // Support both raw PEM and base64-encoded PEM
+    const decodePem = (val: string) => {
+      const trimmed = val.trim()
+      if (trimmed.startsWith('-----')) return trimmed.replace(/\\n/g, '\n')
+      return Buffer.from(trimmed, 'base64').toString('utf-8').replace(/\\n/g, '\n')
+    }
+    const certDecoded = decodePem(certPem)
+    const keyDecoded = decodePem(keyPem)
+    console.log('[pkpass] cert starts:', JSON.stringify(certDecoded.slice(0, 60)))
+    console.log('[pkpass] key starts:', JSON.stringify(keyDecoded.slice(0, 60)))
     const certBuffer = Buffer.from(certDecoded)
     const keyBuffer = Buffer.from(keyDecoded)
 
