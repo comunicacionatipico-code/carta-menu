@@ -11,12 +11,12 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { cardId: string } }
 ) {
-  const p12Base64 = process.env.APPLE_PASS_CERT_P12
-  const p12Password = process.env.APPLE_PASS_CERT_PASSWORD ?? ''
+  const certPem = process.env.APPLE_PASS_CERT_PEM
+  const keyPem = process.env.APPLE_PASS_KEY_PEM
   const teamId = process.env.APPLE_TEAM_ID
   const passTypeId = process.env.APPLE_PASS_TYPE_ID
 
-  if (!p12Base64 || !teamId || !passTypeId) {
+  if (!certPem || !keyPem || !teamId || !passTypeId) {
     return NextResponse.json(
       { error: 'Apple Wallet no configurado. Contacta con el soporte de Fielo.' },
       { status: 503 }
@@ -96,7 +96,24 @@ export async function GET(
       } : {}),
     }
 
-    const p12Buffer = Buffer.from(p12Base64, 'base64')
+    // Normalize PEM: handle both raw PEM and base64-encoded PEM, fix escaped newlines
+    const normalizePem = (val: string) => {
+      const trimmed = val.trim()
+      const decoded = trimmed.startsWith('-----')
+        ? trimmed
+        : Buffer.from(trimmed, 'base64').toString('utf-8')
+      return decoded.replace(/\\n/g, '\n').replace(/\r\n/g, '\n')
+    }
+
+    const certStr = normalizePem(certPem)
+    const keyStr = normalizePem(keyPem)
+    const wwdrB64 = process.env.APPLE_WWDR_CERT ?? ''
+    const wwdrStr = wwdrB64.startsWith('-----')
+      ? wwdrB64
+      : Buffer.from(wwdrB64, 'base64').toString('utf-8')
+
+    console.log('[pkpass] cert line1:', certStr.split('\n')[0])
+    console.log('[pkpass] key line1:', keyStr.split('\n')[0])
 
     const pass = new PKPass(
       {
@@ -105,10 +122,9 @@ export async function GET(
         'icon@2x.png': ICON_PNG,
       },
       {
-        signerCert: p12Buffer,
-        signerKey: p12Buffer,
-        signerKeyPassphrase: p12Password,
-        wwdr: Buffer.from(process.env.APPLE_WWDR_CERT ?? '', 'base64'),
+        signerCert: certStr,
+        signerKey: keyStr,
+        wwdr: wwdrStr,
       }
     )
 
