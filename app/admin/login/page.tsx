@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 
 export default function LoginPage() {
   const [usuario, setUsuario] = useState('')
@@ -34,13 +35,15 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#0d0d0d]">
       <div className="w-full max-w-sm px-8 py-10 rounded-2xl" style={{ backgroundColor: '#1a1a1a' }}>
-        <h1 className="text-white text-2xl font-bold text-center mb-1">carta.menu</h1>
+        <Link href="/" className="block text-white text-2xl font-bold text-center mb-1 tracking-tight">
+          fi<span className="text-[#c9a96e]">e</span>lo
+        </Link>
         <p className="text-gray-500 text-sm text-center mb-8">Panel de administración</p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="text-xs text-gray-400 uppercase tracking-widest mb-1.5 block">
-              Usuario
+              Email o usuario
             </label>
             <input
               type="text"
@@ -49,7 +52,7 @@ export default function LoginPage() {
               required
               autoComplete="username"
               className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-white/20 border border-white/5"
-              placeholder="usuario"
+              placeholder="hola@tunegocio.com"
             />
           </div>
 
@@ -75,11 +78,18 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={cargando}
-            className="w-full bg-white text-black font-semibold py-3 rounded-xl text-sm mt-2 transition-opacity disabled:opacity-50"
+            className="w-full bg-[#c9a96e] text-[#0d0d0d] font-bold py-3 rounded-xl text-sm mt-2 transition-opacity disabled:opacity-50 hover:bg-[#d4b87d]"
           >
             {cargando ? 'Entrando...' : 'Entrar'}
           </button>
         </form>
+
+        <p className="text-center text-xs text-gray-600 mt-6">
+          ¿No tienes cuenta?{' '}
+          <Link href="/registro" className="text-gray-400 hover:text-white transition-colors">
+            Crear cuenta gratis
+          </Link>
+        </p>
       </div>
     </div>
   )

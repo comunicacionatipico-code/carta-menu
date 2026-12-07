@@ -25,7 +25,12 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase()
   if (!supabase) return NextResponse.json({ error: 'Usuario o contraseña incorrectos' }, { status: 401 })
 
-  const { data: user } = await supabase.from('usuarios').select('*').eq('usuario', usuario).single()
+  // Support login by email OR username
+  const isEmail = usuario.includes('@')
+  const query = isEmail
+    ? supabase.from('usuarios').select('*').eq('email', usuario.toLowerCase().trim())
+    : supabase.from('usuarios').select('*').eq('usuario', usuario)
+  const { data: user } = await query.single()
   if (!user) return NextResponse.json({ error: 'Usuario o contraseña incorrectos' }, { status: 401 })
 
   const ok = await bcrypt.compare(password, user.password_hash)
