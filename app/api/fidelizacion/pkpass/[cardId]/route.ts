@@ -227,12 +227,12 @@ export async function GET(
           ...(tarjeta.telefono ? [{ key: 'tel', label: 'Teléfono', value: tarjeta.telefono }] : []),
         ],
       },
-      barcode: {
+      barcodes: [{
         message: `${process.env.NEXT_PUBLIC_APP_URL ?? 'https://fielo.app'}/c/${tarjeta.id}`,
         format: 'PKBarcodeFormatQR',
         messageEncoding: 'iso-8859-1',
         altText: tarjeta.id.slice(0, 8).toUpperCase(),
-      },
+      }],
       ...(config.negocio_lat && config.negocio_lng ? {
         locations: [
           {
