@@ -93,8 +93,8 @@ function generateStripPng(config: {
   // Circles grid with safe padding to prevent edge clipping
   const cols = Math.min(config.total_sellos, 5)
   const rows = Math.ceil(config.total_sellos / cols)
-  const padX = 60  // generous horizontal padding
-  const padY = 24
+  const padX = 100  // wide margin so circles don't touch card edges
+  const padY = 30
   const availW = W - padX * 2
   const availH = H - padY * 2
   const maxR = Math.floor(Math.min(availW / cols, availH / rows) / 2) - 8
