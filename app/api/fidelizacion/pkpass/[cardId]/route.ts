@@ -18,58 +18,99 @@ async function fetchLogoBuffer(url: string): Promise<Buffer | null> {
   }
 }
 
-async function generateStripPng(config: {
+function hexToRgbArr(hex: string): [number, number, number] {
+  return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)]
+}
+
+function makePngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0)
+  const typeB = Buffer.from(type, 'ascii')
+  const crcBuf = Buffer.concat([typeB, data])
+  let crc = 0xffffffff
+  for (const b of crcBuf) {
+    crc ^= b
+    for (let j = 0; j < 8; j++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1)
+  }
+  crc ^= 0xffffffff
+  const crcOut = Buffer.alloc(4); crcOut.writeUInt32BE(crc >>> 0, 0)
+  return Buffer.concat([len, typeB, data, crcOut])
+}
+
+function encodePng(rgba: Buffer, width: number, height: number): Buffer {
+  const { deflateSync } = require('zlib') as typeof import('zlib')
+  const stride = width * 4
+  const raw = Buffer.alloc((stride + 1) * height)
+  for (let y = 0; y < height; y++) {
+    raw[y * (stride + 1)] = 0
+    rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride)
+  }
+  const compressed = deflateSync(raw, { level: 6 })
+  const ihdrData = Buffer.alloc(13)
+  ihdrData.writeUInt32BE(width, 0); ihdrData.writeUInt32BE(height, 4)
+  ihdrData[8] = 8; ihdrData[9] = 6
+  return Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]),
+    makePngChunk('IHDR', ihdrData),
+    makePngChunk('IDAT', compressed),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+function drawCircle(rgba: Buffer, width: number, cx: number, cy: number, r: number, cr: number, cg: number, cb: number, ca: number) {
+  const r2 = r * r
+  for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(width - 1, Math.ceil(cy + r)); y++) {
+    for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, Math.ceil(cx + r)); x++) {
+      const dist2 = (x - cx) ** 2 + (y - cy) ** 2
+      if (dist2 <= r2) {
+        const aa = Math.max(0, Math.min(1, (r - Math.sqrt(dist2)) * 2))
+        const idx = (y * width + x) * 4
+        const a = (ca / 255) * aa
+        rgba[idx]   = Math.round(rgba[idx]   * (1 - a) + cr * a)
+        rgba[idx+1] = Math.round(rgba[idx+1] * (1 - a) + cg * a)
+        rgba[idx+2] = Math.round(rgba[idx+2] * (1 - a) + cb * a)
+        rgba[idx+3] = 255
+      }
+    }
+  }
+}
+
+function generateStripPng(config: {
   color_primario: string
   color_acento: string
   total_sellos: number
-}, actuales: number): Promise<Buffer | null> {
-  try {
-    const width = 750
-    const height = 246
-    const cols = Math.min(config.total_sellos, 5)
-    const rows = Math.ceil(config.total_sellos / cols)
-    const cellSize = Math.min(70, Math.floor((height * 0.7) / rows))
-    const gap = 10
+}, actuales: number): Buffer {
+  const W = 750, H = 246
+  const [bgR, bgG, bgB] = hexToRgbArr(config.color_primario)
+  const [acR, acG, acB] = hexToRgbArr(config.color_acento)
 
-    const totalW = cols * cellSize + (cols - 1) * gap
-    const totalH = rows * cellSize + (rows - 1) * gap
-    const startX = (width - totalW) / 2
-    const startY = (height - totalH) / 2
-
-    // Parse hex to rgb for opacity support
-    const hexToComponents = (hex: string) => ({
-      r: parseInt(hex.slice(1, 3), 16),
-      g: parseInt(hex.slice(3, 5), 16),
-      b: parseInt(hex.slice(5, 7), 16),
-    })
-    const accent = hexToComponents(config.color_acento)
-
-    const circles = Array.from({ length: config.total_sellos }).map((_, i) => {
-      const col = i % cols
-      const row = Math.floor(i / cols)
-      const cx = startX + col * (cellSize + gap) + cellSize / 2
-      const cy = startY + row * (cellSize + gap) + cellSize / 2
-      const filled = i < actuales
-      const fill = filled
-        ? `rgb(${accent.r},${accent.g},${accent.b})`
-        : `rgba(255,255,255,0.18)`
-      const innerR = cellSize * 0.25
-      return `
-        <circle cx="${cx}" cy="${cy}" r="${cellSize / 2}" fill="${fill}" />
-        ${filled ? `<circle cx="${cx}" cy="${cy}" r="${innerR}" fill="rgba(0,0,0,0.15)" />` : ''}
-      `
-    }).join('')
-
-    const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <rect width="${width}" height="${height}" fill="${config.color_primario}"/>
-      ${circles}
-    </svg>`
-
-    const sharpMod = (await import('sharp')).default
-    return await sharpMod(Buffer.from(svg)).png().toBuffer()
-  } catch {
-    return null
+  const rgba = Buffer.alloc(W * H * 4)
+  for (let i = 0; i < W * H; i++) {
+    rgba[i*4] = bgR; rgba[i*4+1] = bgG; rgba[i*4+2] = bgB; rgba[i*4+3] = 255
   }
+
+  const cols = Math.min(config.total_sellos, 5)
+  const rows = Math.ceil(config.total_sellos / cols)
+  const r = Math.min(42, Math.floor((H * 0.72) / rows / 2))
+  const gapX = Math.min(18, r * 0.5)
+  const gapY = Math.min(14, r * 0.4)
+  const totalW = cols * r * 2 + (cols - 1) * gapX
+  const totalH = rows * r * 2 + (rows - 1) * gapY
+  const sx = (W - totalW) / 2 + r
+  const sy = (H - totalH) / 2 + r
+
+  for (let i = 0; i < config.total_sellos; i++) {
+    const col = i % cols, row = Math.floor(i / cols)
+    const cx = Math.round(sx + col * (r * 2 + gapX))
+    const cy = Math.round(sy + row * (r * 2 + gapY))
+    if (i < actuales) {
+      drawCircle(rgba, W, cx, cy, r, acR, acG, acB, 255)
+      drawCircle(rgba, W, cx, cy, r * 0.35, Math.max(0,acR-40), Math.max(0,acG-40), Math.max(0,acB-40), 80)
+    } else {
+      drawCircle(rgba, W, cx, cy, r, 255, 255, 255, 46)
+    }
+  }
+
+  return encodePng(rgba, W, H)
 }
 
 export async function GET(
@@ -133,8 +174,8 @@ export async function GET(
     // Fetch logo if available
     const logoBuffer = config.logo_url ? await fetchLogoBuffer(config.logo_url as string) : null
 
-    // Generate stamp grid strip image (best-effort, skip if fails)
-    const stripBuffer = await generateStripPng(
+    // Generate stamp grid strip image (pure JS PNG, no native deps)
+    const stripBuffer = generateStripPng(
       {
         color_primario: config.color_primario as string,
         color_acento: config.color_acento as string,
@@ -221,10 +262,8 @@ export async function GET(
       'icon.png': logoBuffer ?? ICON_PNG,
       'icon@2x.png': logoBuffer ?? ICON_PNG,
     }
-    if (stripBuffer) {
-      passFiles['strip.png'] = stripBuffer
-      passFiles['strip@2x.png'] = stripBuffer
-    }
+    passFiles['strip.png'] = stripBuffer
+    passFiles['strip@2x.png'] = stripBuffer
     if (logoBuffer) {
       passFiles['logo.png'] = logoBuffer
       passFiles['logo@2x.png'] = logoBuffer
