@@ -90,13 +90,17 @@ function generateStripPng(config: {
     rgba[i*4] = bgR; rgba[i*4+1] = bgG; rgba[i*4+2] = bgB; rgba[i*4+3] = 255
   }
 
+  // Circles fill the full width, centered
   const cols = Math.min(config.total_sellos, 5)
   const rows = Math.ceil(config.total_sellos / cols)
-  const r = Math.min(42, Math.floor((H * 0.72) / rows / 2))
-  const gapX = Math.min(18, r * 0.5)
-  const gapY = Math.min(14, r * 0.4)
-  const totalW = cols * r * 2 + (cols - 1) * gapX
-  const totalH = rows * r * 2 + (rows - 1) * gapY
+  const pad = 28
+  const availW = W - pad * 2
+  const availH = H - pad * 2
+  const r = Math.min(50, Math.floor(Math.min(availW / cols, availH / rows) / 2) - 6)
+  const gapX = Math.floor((availW - cols * r * 2) / Math.max(cols - 1, 1))
+  const gapY = rows > 1 ? Math.floor((availH - rows * r * 2) / (rows - 1)) : 0
+  const totalW = cols * r * 2 + Math.max(cols - 1, 0) * gapX
+  const totalH = rows * r * 2 + Math.max(rows - 1, 0) * gapY
   const sx = (W - totalW) / 2 + r
   const sy = (H - totalH) / 2 + r
 
@@ -106,9 +110,9 @@ function generateStripPng(config: {
     const cy = Math.round(sy + row * (r * 2 + gapY))
     if (i < actuales) {
       drawCircle(rgba, W, H, cx, cy, r, acR, acG, acB, 255)
-      drawCircle(rgba, W, H, cx, cy, r * 0.35, Math.max(0,acR-40), Math.max(0,acG-40), Math.max(0,acB-40), 80)
+      drawCircle(rgba, W, H, cx, cy, Math.round(r * 0.3), Math.max(0,acR-50), Math.max(0,acG-50), Math.max(0,acB-50), 100)
     } else {
-      drawCircle(rgba, W, H, cx, cy, r, 255, 255, 255, 46)
+      drawCircle(rgba, W, H, cx, cy, r, 255, 255, 255, 40)
     }
   }
 
@@ -206,15 +210,12 @@ export async function GET(
       backgroundColor: hexToRgb(config.color_primario),
       labelColor: hexToRgb(config.color_acento),
       storeCard: {
-        primaryFields: [
+        headerFields: [
           { key: 'stamps', label: 'SELLOS', value: sellosTexto },
         ],
         secondaryFields: [
           { key: 'reward', label: 'RECOMPENSA', value: config.recompensa },
           { key: 'name', label: 'CLIENTE', value: `${tarjeta.nombre ?? ''} ${tarjeta.apellido ?? ''}`.trim() || '—' },
-        ],
-        auxiliaryFields: [
-          { key: 'progress', label: 'PROGRESO', value: progresoVisual },
         ],
         backFields: [
           { key: 'info', label: 'Programa', value: `${config.nombre} — Muestra este pase para sellar tu tarjeta.` },
