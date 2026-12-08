@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const body = await req.json()
-  const { negocio_slug, nombre, total_sellos, recompensa, tipo_recompensa, recompensa_por_sello, cada_n_sellos, color_primario, color_acento, emoji_sello, logo_url } = body
+  const { negocio_slug, nombre, total_sellos, recompensa, tipo_recompensa, recompensa_por_sello, cada_n_sellos, color_primario, color_acento, emoji_sello, logo_url, recompensas_por_sello_json, notif_radio_km, notificaciones } = body
 
   if (!negocio_slug || !nombre || !recompensa) {
     return NextResponse.json({ error: 'Faltan campos' }, { status: 400 })
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabase
     .from('tarjetas_config')
-    .insert({ negocio_slug, nombre, total_sellos, recompensa, tipo_recompensa, recompensa_por_sello, cada_n_sellos, color_primario, color_acento, emoji_sello, logo_url: logo_url || null })
+    .insert({ negocio_slug, nombre, total_sellos, recompensa, tipo_recompensa, recompensa_por_sello, cada_n_sellos, color_primario, color_acento, emoji_sello, logo_url: logo_url || null, recompensas_por_sello_json: recompensas_por_sello_json || {}, notif_radio_km: notif_radio_km ?? 0.5, notificaciones: notificaciones || [] })
     .select()
     .single()
 

@@ -3,6 +3,14 @@
 import { useState, useEffect } from 'react'
 import QRCode from 'qrcode'
 
+type NotificacionUbicacion = {
+  lat: string
+  lng: string
+  radio_km: number
+  mensaje: string
+  nombre_lugar?: string
+}
+
 type Config = {
   id: string
   nombre: string
@@ -18,6 +26,9 @@ type Config = {
   negocio_lat: number | null
   negocio_lng: number | null
   notif_cercania: string | null
+  notif_radio_km: number | null
+  notificaciones: NotificacionUbicacion[] | null
+  recompensas_por_sello_json: Record<string, string> | null
   logo_url: string | null
   negocio_nombre: string | null
 }
@@ -73,11 +84,13 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     color_primario: '#1a1a1a',
     color_acento: '#c9a96e',
     emoji_sello: '⭐',
-    negocio_lat: '',
-    negocio_lng: '',
     notif_cercania: '¡Estás cerca! Visítanos hoy 👋',
     logo_url: '',
+    recompensas_por_sello_json: {} as Record<string, string>,
+    notificaciones: [] as NotificacionUbicacion[],
   })
+  const [busquedaUbicacion, setBusquedaUbicacion] = useState<string[]>([''])
+  const [buscandoUbicacion, setBuscandoUbicacion] = useState<boolean[]>([false])
   const [subiendoLogo, setSubiendoLogo] = useState(false)
 
   const subirLogo = async (file: File) => {
@@ -109,15 +122,58 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
     setGuardandoEdicion(false)
   }
 
+  const buscarUbicacion = async (query: string, index: number) => {
+    if (!query.trim()) return
+    setBuscandoUbicacion(prev => { const a = [...prev]; a[index] = true; return a })
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
+        { headers: { 'User-Agent': 'Fielo/1.0' } }
+      )
+      const data = await res.json()
+      if (data && data[0]) {
+        const { lat, lon, display_name } = data[0]
+        setForm(f => {
+          const notifs = [...f.notificaciones]
+          if (!notifs[index]) notifs[index] = { lat: '', lng: '', radio_km: 0.5, mensaje: '¡Estás cerca! Visítanos hoy 👋' }
+          notifs[index] = { ...notifs[index], lat, lng: lon, nombre_lugar: display_name.split(',').slice(0, 2).join(',') }
+          return { ...f, notificaciones: notifs }
+        })
+      }
+    } catch {}
+    setBuscandoUbicacion(prev => { const a = [...prev]; a[index] = false; return a })
+  }
+
+  const agregarUbicacion = () => {
+    if (form.notificaciones.length >= 10) return
+    setForm(f => ({ ...f, notificaciones: [...f.notificaciones, { lat: '', lng: '', radio_km: 0.5, mensaje: '¡Estás cerca! Visítanos hoy 👋' }] }))
+    setBusquedaUbicacion(prev => [...prev, ''])
+    setBuscandoUbicacion(prev => [...prev, false])
+  }
+
+  const eliminarUbicacion = (index: number) => {
+    setForm(f => ({ ...f, notificaciones: f.notificaciones.filter((_, i) => i !== index) }))
+    setBusquedaUbicacion(prev => prev.filter((_, i) => i !== index))
+    setBuscandoUbicacion(prev => prev.filter((_, i) => i !== index))
+  }
+
   const crearConfig = async (e: React.FormEvent) => {
     e.preventDefault()
     setGuardando(true)
     const payload = {
       negocio_slug: slug,
       ...form,
-      negocio_lat: form.negocio_lat ? parseFloat(form.negocio_lat) : null,
-      negocio_lng: form.negocio_lng ? parseFloat(form.negocio_lng) : null,
+      negocio_lat: null,
+      negocio_lng: null,
+      notif_radio_km: 0.5,
       logo_url: form.logo_url || null,
+      recompensas_por_sello_json: form.recompensas_por_sello_json,
+      notificaciones: form.notificaciones.filter(n => n.lat && n.lng).map(n => ({
+        lat: parseFloat(n.lat),
+        lng: parseFloat(n.lng),
+        radio_km: n.radio_km,
+        mensaje: n.mensaje,
+      })),
     }
     const res = await fetch('/api/fidelizacion/config', {
       method: 'POST',
@@ -629,18 +685,46 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
 
               {form.tipo_recompensa !== 'tarjeta_completa' && (
                 <>
-                  <div>
-                    <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa por sello</label>
-                    <input type="text" value={form.recompensa_por_sello}
-                      onChange={e => setForm(f => ({ ...f, recompensa_por_sello: e.target.value }))}
-                      placeholder="Ej: Bebida gratis"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                  <div className="col-span-2">
+                    <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa genérica cada N sellos</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input type="text" value={form.recompensa_por_sello}
+                        onChange={e => setForm(f => ({ ...f, recompensa_por_sello: e.target.value }))}
+                        placeholder="Ej: Bebida gratis"
+                        className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-gray-400 whitespace-nowrap">cada</span>
+                        <input type="number" min={1} value={form.cada_n_sellos}
+                          onChange={e => setForm(f => ({ ...f, cada_n_sellos: Number(e.target.value) }))}
+                          className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                        <span className="text-xs text-gray-400">sellos</span>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Cada cuántos sellos</label>
-                    <input type="number" min={1} value={form.cada_n_sellos}
-                      onChange={e => setForm(f => ({ ...f, cada_n_sellos: Number(e.target.value) }))}
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
+                  <div className="col-span-2">
+                    <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">Recompensa específica por posición de sello <span className="normal-case font-normal text-gray-400">(opcional)</span></label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {Array.from({ length: form.total_sellos }).map((_, i) => (
+                        <div key={i} className="flex flex-col items-center gap-1">
+                          <span className="text-xs text-gray-400 font-medium">{i + 1}</span>
+                          <input
+                            type="text"
+                            value={form.recompensas_por_sello_json[String(i + 1)] ?? ''}
+                            onChange={e => {
+                              const val = e.target.value
+                              setForm(f => {
+                                const json = { ...f.recompensas_por_sello_json }
+                                if (val) json[String(i + 1)] = val; else delete json[String(i + 1)]
+                                return { ...f, recompensas_por_sello_json: json }
+                              })
+                            }}
+                            placeholder="—"
+                            className="w-full border border-gray-200 rounded-lg px-1.5 py-1.5 text-xs outline-none focus:border-gray-400 text-center"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1.5">Si un sello tiene recompensa específica, tiene prioridad sobre la genérica cada N sellos.</p>
                   </div>
                 </>
               )}
@@ -665,32 +749,78 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
                 </div>
               </div>
 
-              {/* Location for proximity notifications */}
+              {/* Location notifications */}
               <div className="col-span-2 pt-2 border-t border-gray-100">
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Notificación de cercanía (Apple Wallet)</p>
-                <div className="grid grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className="text-xs text-gray-400 mb-1 block">Latitud</label>
-                    <input type="text" value={form.negocio_lat}
-                      onChange={e => setForm(f => ({ ...f, negocio_lat: e.target.value }))}
-                      placeholder="41.3851"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
-                  </div>
-                  <div>
-                    <label className="text-xs text-gray-400 mb-1 block">Longitud</label>
-                    <input type="text" value={form.negocio_lng}
-                      onChange={e => setForm(f => ({ ...f, negocio_lng: e.target.value }))}
-                      placeholder="2.1734"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
-                  </div>
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs text-gray-500 uppercase tracking-widest">Notificaciones de cercanía (Apple Wallet)</p>
+                  {form.notificaciones.length < 10 && (
+                    <button type="button" onClick={agregarUbicacion}
+                      className="text-xs px-3 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 transition-colors">
+                      + Añadir ubicación
+                    </button>
+                  )}
                 </div>
-                <input type="text" value={form.notif_cercania}
-                  onChange={e => setForm(f => ({ ...f, notif_cercania: e.target.value }))}
-                  placeholder="Mensaje cuando el cliente esté cerca"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-gray-400" />
-                <p className="text-xs text-gray-400 mt-1.5">
-                  Puedes obtener las coordenadas buscando tu negocio en Google Maps → clic derecho → "¿Qué hay aquí?"
-                </p>
+                {form.notificaciones.length === 0 ? (
+                  <button type="button" onClick={agregarUbicacion}
+                    className="w-full py-4 border-2 border-dashed border-gray-200 rounded-xl text-sm text-gray-400 hover:border-gray-300 transition-colors">
+                    + Añadir ubicación para notificar cuando el cliente esté cerca
+                  </button>
+                ) : (
+                  <div className="space-y-3">
+                    {form.notificaciones.map((notif, idx) => (
+                      <div key={idx} className="border border-gray-200 rounded-xl p-4 space-y-3 relative">
+                        <button type="button" onClick={() => eliminarUbicacion(idx)}
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-gray-100 hover:bg-red-100 text-gray-400 hover:text-red-500 text-xs flex items-center justify-center transition-colors">×</button>
+                        <div>
+                          <label className="text-xs text-gray-400 mb-1 block">Buscar dirección</label>
+                          <div className="flex gap-2">
+                            <input type="text"
+                              value={busquedaUbicacion[idx] ?? ''}
+                              onChange={e => setBusquedaUbicacion(prev => { const a = [...prev]; a[idx] = e.target.value; return a })}
+                              onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), buscarUbicacion(busquedaUbicacion[idx] ?? '', idx))}
+                              placeholder="Ej: Calle Mayor 1, Madrid"
+                              className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-gray-400" />
+                            <button type="button"
+                              onClick={() => buscarUbicacion(busquedaUbicacion[idx] ?? '', idx)}
+                              disabled={buscandoUbicacion[idx]}
+                              className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-medium disabled:opacity-50">
+                              {buscandoUbicacion[idx] ? '...' : 'Buscar'}
+                            </button>
+                          </div>
+                          {notif.nombre_lugar && (
+                            <p className="text-xs text-green-600 mt-1">📍 {notif.nombre_lugar}</p>
+                          )}
+                          {notif.lat && !notif.nombre_lugar && (
+                            <p className="text-xs text-gray-400 mt-1">📍 {notif.lat}, {notif.lng}</p>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-xs text-gray-400 mb-1 block">Radio de activación</label>
+                            <div className="flex items-center gap-2">
+                              <input type="range" min={0.1} max={5} step={0.1} value={notif.radio_km}
+                                onChange={e => setForm(f => {
+                                  const n = [...f.notificaciones]; n[idx] = { ...n[idx], radio_km: parseFloat(e.target.value) }; return { ...f, notificaciones: n }
+                                })}
+                                className="flex-1" />
+                              <span className="text-xs text-gray-600 w-12 text-right">{notif.radio_km.toFixed(1)} km</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs text-gray-400 mb-1 block">Mensaje de notificación</label>
+                          <input type="text" value={notif.mensaje}
+                            onChange={e => setForm(f => {
+                              const n = [...f.notificaciones]; n[idx] = { ...n[idx], mensaje: e.target.value }; return { ...f, notificaciones: n }
+                            })}
+                            placeholder="¡Estás cerca! Visítanos hoy 👋"
+                            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-gray-400" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs text-gray-400 mt-2">Apple Wallet mostrará una notificación cuando el cliente esté dentro del radio configurado. Máx. 10 ubicaciones.</p>
               </div>
             </div>
 
@@ -813,6 +943,77 @@ export default function FidelizacionPanel({ slug, configsIniciales, tarjetasInic
                     <div className="w-10 h-6 bg-gray-200 peer-checked:bg-gray-900 rounded-full transition-colors relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
                   </label>
                   <span className="text-sm text-gray-700 font-medium">Programa activo</span>
+                </div>
+
+                {/* Per-stamp rewards in edit modal */}
+                {(editandoConfig.tipo_recompensa === 'por_sello' || editandoConfig.tipo_recompensa === 'ambos') && (
+                  <div className="col-span-2 pt-2 border-t border-gray-100">
+                    <label className="text-xs text-gray-500 uppercase tracking-widest mb-2 block">Recompensa por posición de sello <span className="normal-case font-normal text-gray-400">(opcional)</span></label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {Array.from({ length: editandoConfig.total_sellos }).map((_, i) => (
+                        <div key={i} className="flex flex-col items-center gap-1">
+                          <span className="text-xs text-gray-400 font-medium">{i + 1}</span>
+                          <input
+                            type="text"
+                            value={(editandoConfig.recompensas_por_sello_json ?? {})[String(i + 1)] ?? ''}
+                            onChange={e => {
+                              const val = e.target.value
+                              setEditandoConfig(c => {
+                                if (!c) return c
+                                const json = { ...(c.recompensas_por_sello_json ?? {}) }
+                                if (val) json[String(i + 1)] = val; else delete json[String(i + 1)]
+                                return { ...c, recompensas_por_sello_json: json }
+                              })
+                            }}
+                            placeholder="—"
+                            className="w-full border border-gray-200 rounded-lg px-1.5 py-1.5 text-xs outline-none focus:border-gray-400 text-center"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Notifications in edit modal */}
+                <div className="col-span-2 pt-2 border-t border-gray-100">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-xs text-gray-500 uppercase tracking-widest">Notificaciones de cercanía</label>
+                    {(editandoConfig.notificaciones?.length ?? 0) < 10 && (
+                      <button type="button"
+                        onClick={() => setEditandoConfig(c => c ? { ...c, notificaciones: [...(c.notificaciones ?? []), { lat: '', lng: '', radio_km: 0.5, mensaje: '¡Estás cerca! Visítanos hoy 👋' }] } : c)}
+                        className="text-xs px-3 py-1 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600">
+                        + Añadir
+                      </button>
+                    )}
+                  </div>
+                  {(editandoConfig.notificaciones ?? []).map((notif, idx) => (
+                    <div key={idx} className="border border-gray-200 rounded-xl p-3 mb-2 space-y-2 relative">
+                      <button type="button"
+                        onClick={() => setEditandoConfig(c => c ? { ...c, notificaciones: (c.notificaciones ?? []).filter((_, i) => i !== idx) } : c)}
+                        className="absolute top-2 right-2 w-5 h-5 rounded-full bg-gray-100 hover:bg-red-100 text-gray-400 hover:text-red-500 text-xs flex items-center justify-center">×</button>
+                      {notif.nombre_lugar && <p className="text-xs text-green-600">📍 {notif.nombre_lugar}</p>}
+                      {notif.lat && <p className="text-xs text-gray-400">Coords: {notif.lat}, {notif.lng}</p>}
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-gray-400 w-6">{(notif.radio_km ?? 0.5).toFixed(1)}km</span>
+                        <input type="range" min={0.1} max={5} step={0.1} value={notif.radio_km ?? 0.5}
+                          onChange={e => setEditandoConfig(c => {
+                            if (!c) return c
+                            const n = [...(c.notificaciones ?? [])]; n[idx] = { ...n[idx], radio_km: parseFloat(e.target.value) }; return { ...c, notificaciones: n }
+                          })}
+                          className="flex-1" />
+                      </div>
+                      <input type="text" value={notif.mensaje}
+                        onChange={e => setEditandoConfig(c => {
+                          if (!c) return c
+                          const n = [...(c.notificaciones ?? [])]; n[idx] = { ...n[idx], mensaje: e.target.value }; return { ...c, notificaciones: n }
+                        })}
+                        placeholder="Mensaje de notificación"
+                        className="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs outline-none" />
+                    </div>
+                  ))}
+                  {(editandoConfig.notificaciones?.length ?? 0) === 0 && (
+                    <p className="text-xs text-gray-400">Sin notificaciones configuradas.</p>
+                  )}
                 </div>
               </div>
 

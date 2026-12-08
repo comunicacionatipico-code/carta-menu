@@ -49,11 +49,17 @@ export async function POST(req: NextRequest) {
     // For 'por_sello' or 'ambos', also check per-stamp reward before reset
   }
 
-  // Check per-stamp reward
+  // Check per-stamp reward (specific per position first, then every-n fallback)
   if (!recompensa && (config.tipo_recompensa === 'por_sello' || config.tipo_recompensa === 'ambos')) {
-    const cadaN = config.cada_n_sellos as number
-    if (cadaN && nuevosSelos > 0 && nuevosSelos % cadaN === 0) {
-      recompensa = config.recompensa_por_sello
+    const stampsAfterSello = sellosActuales + 1  // position that was just stamped before possible reset
+    const recompensasJson = config.recompensas_por_sello_json as Record<string, string> | null
+    if (recompensasJson && recompensasJson[String(stampsAfterSello)]) {
+      recompensa = recompensasJson[String(stampsAfterSello)]
+    } else {
+      const cadaN = config.cada_n_sellos as number
+      if (cadaN && nuevosSelos > 0 && nuevosSelos % cadaN === 0) {
+        recompensa = config.recompensa_por_sello
+      }
     }
   }
 

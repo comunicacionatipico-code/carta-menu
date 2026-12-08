@@ -233,15 +233,32 @@ export async function GET(
         messageEncoding: 'iso-8859-1',
         altText: tarjeta.id.slice(0, 8).toUpperCase(),
       }],
-      ...(config.negocio_lat && config.negocio_lng ? {
-        locations: [
-          {
-            latitude: config.negocio_lat,
-            longitude: config.negocio_lng,
+      ...((() => {
+        const locs: Array<{ latitude: number; longitude: number; relevantText: string; relevantDistance?: number }> = []
+        if (config.negocio_lat && config.negocio_lng) {
+          locs.push({
+            latitude: config.negocio_lat as number,
+            longitude: config.negocio_lng as number,
             relevantText: config.notif_cercania ?? '¡Estás cerca! Visítanos hoy 👋',
-          },
-        ],
-      } : {}),
+            relevantDistance: ((config.notif_radio_km as number | null) ?? 0.5) * 1000,
+          })
+        }
+        const notifs = config.notificaciones as Array<{ lat: number; lng: number; radio_km: number; mensaje: string }> | null
+        if (Array.isArray(notifs)) {
+          for (let ni = 0; ni < notifs.length; ni++) {
+            const n = notifs[ni]
+            if (n.lat && n.lng) {
+              locs.push({
+                latitude: n.lat,
+                longitude: n.lng,
+                relevantText: n.mensaje ?? '¡Estás cerca! Visítanos hoy 👋',
+                relevantDistance: (n.radio_km ?? 0.5) * 1000,
+              })
+            }
+          }
+        }
+        return locs.length > 0 ? { locations: locs.slice(0, 10) } : {}
+      })()),
     }
 
     // Normalize PEM: handle both raw PEM and base64-encoded PEM, fix escaped newlines
