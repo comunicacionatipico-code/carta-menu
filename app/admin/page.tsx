@@ -59,8 +59,8 @@ export default async function AdminIndex() {
         <div className="space-y-3">
           {lista.length === 0 && (
             <div className="text-center py-12 text-gray-400">
-              <p className="text-4xl mb-3">🍽️</p>
-              <p>No tienes restaurantes asignados</p>
+              <p className="text-4xl mb-3">🏪</p>
+              <p>No tienes negocios asignados</p>
             </div>
           )}
           {lista.map((r) => {

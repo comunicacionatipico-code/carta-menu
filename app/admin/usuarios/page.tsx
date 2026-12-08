@@ -36,7 +36,7 @@ export default async function UsuariosPage() {
           <a href="/admin" className="text-gray-400 hover:text-gray-700 text-lg">←</a>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Gestión de usuarios</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Añade usuarios y asígnalos a restaurantes</p>
+            <p className="text-sm text-gray-500 mt-0.5">Añade usuarios y asígnalos a negocios</p>
           </div>
         </div>
         <UsuariosManager restaurantes={restaurantes} usuariosIniciales={usuarios} />

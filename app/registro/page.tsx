@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
 const TIPOS = [
-  { id: 'restaurante', label: '🍽️ Restaurante' },
-  { id: 'cafeteria', label: '☕ Cafetería / Bar' },
-  { id: 'barberia', label: '✂️ Barbería / Salón' },
+  { id: 'restaurante', label: '🍽️ Restaurante / Bar' },
+  { id: 'cafeteria', label: '☕ Cafetería' },
+  { id: 'clinica', label: '🏥 Clínica / Salud' },
+  { id: 'belleza', label: '💅 Salón de belleza / Barbería' },
   { id: 'tienda', label: '🛍️ Tienda' },
   { id: 'otro', label: '🏪 Otro negocio' },
 ]
@@ -69,7 +70,7 @@ export default function RegistroPage() {
                 value={form.nombre}
                 onChange={(e) => setForm(f => ({ ...f, nombre: e.target.value }))}
                 required
-                placeholder="Ej: Restaurante El Mar"
+                placeholder="Ej: Clínica Dental Sol, Salón Eva, Cafetería La Plaza..."
                 className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#c9a96e]/40 border border-white/5"
               />
             </div>

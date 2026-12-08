@@ -37,13 +37,13 @@ export default function NuevoRestauranteBtn() {
         onClick={() => setOpen(true)}
         className="flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-700 transition-colors"
       >
-        <span className="text-lg leading-none">+</span> Nuevo restaurante
+        <span className="text-lg leading-none">+</span> Nuevo negocio
       </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">Nuevo restaurante</h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-4">Nuevo negocio</h2>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Nombre *</label>
@@ -55,7 +55,7 @@ export default function NuevoRestauranteBtn() {
                 <label className="block text-xs font-medium text-gray-500 mb-1">Subtítulo</label>
                 <input value={form.subtitulo} onChange={e => setForm(f => ({ ...f, subtitulo: e.target.value }))}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                  placeholder="Paellas y Tapas · Valencia" />
+                  placeholder="Ej: Clínica, Salón de belleza, Cafetería..." />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Slug (URL) *</label>
@@ -96,7 +96,7 @@ export default function NuevoRestauranteBtn() {
                 </button>
                 <button type="submit" disabled={loading}
                   className="flex-1 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors">
-                  {loading ? 'Creando...' : 'Crear restaurante'}
+                  {loading ? 'Creando...' : 'Crear negocio'}
                 </button>
               </div>
             </form>
