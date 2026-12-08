@@ -90,14 +90,16 @@ function generateStripPng(config: {
     rgba[i*4] = bgR; rgba[i*4+1] = bgG; rgba[i*4+2] = bgB; rgba[i*4+3] = 255
   }
 
-  // Circles fill the full width, centered
+  // Circles grid with safe padding to prevent edge clipping
   const cols = Math.min(config.total_sellos, 5)
   const rows = Math.ceil(config.total_sellos / cols)
-  const pad = 28
-  const availW = W - pad * 2
-  const availH = H - pad * 2
-  const r = Math.min(50, Math.floor(Math.min(availW / cols, availH / rows) / 2) - 6)
-  const gapX = Math.floor((availW - cols * r * 2) / Math.max(cols - 1, 1))
+  const padX = 60  // generous horizontal padding
+  const padY = 24
+  const availW = W - padX * 2
+  const availH = H - padY * 2
+  const maxR = Math.floor(Math.min(availW / cols, availH / rows) / 2) - 8
+  const r = Math.min(44, Math.max(16, maxR))
+  const gapX = cols > 1 ? Math.floor((availW - cols * r * 2) / (cols - 1)) : 0
   const gapY = rows > 1 ? Math.floor((availH - rows * r * 2) / (rows - 1)) : 0
   const totalW = cols * r * 2 + Math.max(cols - 1, 0) * gapX
   const totalH = rows * r * 2 + Math.max(rows - 1, 0) * gapY
