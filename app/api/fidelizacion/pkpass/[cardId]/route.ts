@@ -30,8 +30,8 @@ function makePngChunk(type: string, data: Buffer): Buffer {
   const typeB = Buffer.from(type, 'ascii')
   const crcBuf = Buffer.concat([typeB, data])
   let crc = 0xffffffff
-  for (const b of crcBuf) {
-    crc ^= b
+  for (let i = 0; i < crcBuf.length; i++) {
+    crc ^= crcBuf[i]
     for (let j = 0; j < 8; j++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1)
   }
   crc ^= 0xffffffff
