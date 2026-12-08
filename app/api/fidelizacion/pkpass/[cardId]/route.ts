@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabase } from '@/lib/supabase'
+import { deflateSync } from 'zlib'
 
 // Minimal 1x1 white PNG for required icon files
 const ICON_PNG = Buffer.from(
@@ -37,7 +38,6 @@ function makePngChunk(type: string, data: Buffer): Buffer {
 }
 
 function encodePng(rgba: Buffer, width: number, height: number): Buffer {
-  const { deflateSync } = require('zlib') as typeof import('zlib')
   const stride = width * 4
   const raw = Buffer.alloc((stride + 1) * height)
   for (let y = 0; y < height; y++) {
@@ -56,9 +56,9 @@ function encodePng(rgba: Buffer, width: number, height: number): Buffer {
   ])
 }
 
-function drawCircle(rgba: Buffer, width: number, cx: number, cy: number, r: number, cr: number, cg: number, cb: number, ca: number) {
+function drawCircle(rgba: Buffer, width: number, height: number, cx: number, cy: number, r: number, cr: number, cg: number, cb: number, ca: number) {
   const r2 = r * r
-  for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(width - 1, Math.ceil(cy + r)); y++) {
+  for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(height - 1, Math.ceil(cy + r)); y++) {
     for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, Math.ceil(cx + r)); x++) {
       const dist2 = (x - cx) ** 2 + (y - cy) ** 2
       if (dist2 <= r2) {
@@ -103,10 +103,10 @@ function generateStripPng(config: {
     const cx = Math.round(sx + col * (r * 2 + gapX))
     const cy = Math.round(sy + row * (r * 2 + gapY))
     if (i < actuales) {
-      drawCircle(rgba, W, cx, cy, r, acR, acG, acB, 255)
-      drawCircle(rgba, W, cx, cy, r * 0.35, Math.max(0,acR-40), Math.max(0,acG-40), Math.max(0,acB-40), 80)
+      drawCircle(rgba, W, H, cx, cy, r, acR, acG, acB, 255)
+      drawCircle(rgba, W, H, cx, cy, r * 0.35, Math.max(0,acR-40), Math.max(0,acG-40), Math.max(0,acB-40), 80)
     } else {
-      drawCircle(rgba, W, cx, cy, r, 255, 255, 255, 46)
+      drawCircle(rgba, W, H, cx, cy, r, 255, 255, 255, 46)
     }
   }
 
