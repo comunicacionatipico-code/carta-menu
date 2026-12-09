@@ -50,19 +50,43 @@ export default function RegistroPage() {
     <div className="min-h-screen flex items-center justify-center bg-[#0d0d0d] px-4 py-12">
       <div className="w-full max-w-sm">
         {/* Logo */}
-        <div className="text-center mb-8">
-          <Link href="/" className="text-white text-2xl font-bold tracking-tight">
-            fi<span className="text-[#c9a96e]">e</span>lo
+        <div className="flex flex-col items-center mb-8 gap-3">
+          <Link href="/" className="flex items-center gap-2.5">
+            <svg width="40" height="40" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="72" height="72" rx="16" fill="#5C47FF"/>
+              <circle cx="18" cy="14" r="5" fill="white"/>
+              <circle cx="18" cy="26" r="5" fill="white"/>
+              <circle cx="18" cy="38" r="5" fill="white"/>
+              <circle cx="18" cy="50" r="5" fill="white"/>
+              <circle cx="18" cy="62" r="5" fill="white"/>
+              <circle cx="30" cy="14" r="5" fill="white"/>
+              <circle cx="42" cy="14" r="5" fill="white"/>
+              <circle cx="54" cy="14" r="5" fill="white"/>
+              <circle cx="30" cy="38" r="5" fill="white"/>
+              <circle cx="42" cy="38" r="5" fill="white"/>
+              <circle cx="30" cy="26" r="5" fill="white" opacity="0.2"/>
+              <circle cx="42" cy="26" r="5" fill="white" opacity="0.2"/>
+              <circle cx="54" cy="26" r="5" fill="white" opacity="0.2"/>
+              <circle cx="54" cy="38" r="5" fill="white" opacity="0.2"/>
+              <circle cx="30" cy="50" r="5" fill="white" opacity="0.2"/>
+              <circle cx="42" cy="50" r="5" fill="white" opacity="0.2"/>
+              <circle cx="54" cy="50" r="5" fill="white" opacity="0.2"/>
+              <circle cx="30" cy="62" r="5" fill="white" opacity="0.2"/>
+              <circle cx="42" cy="62" r="5" fill="white" opacity="0.2"/>
+              <circle cx="54" cy="62" r="5" fill="white" opacity="0.2"/>
+            </svg>
+            <span className="text-white text-2xl font-medium tracking-[-0.03em]">fielo</span>
           </Link>
-          <p className="text-gray-500 text-sm mt-2">30 días gratis, sin tarjeta de crédito</p>
+          <p className="text-gray-500 text-sm">30 días gratis, sin tarjeta de crédito</p>
         </div>
 
-        <div className="rounded-2xl px-8 py-10" style={{ backgroundColor: '#1a1a1a' }}>
-          <h1 className="text-white text-xl font-bold mb-6">Crear cuenta</h1>
+        <div className="rounded-2xl px-8 py-10" style={{ backgroundColor: '#161616', border: '0.5px solid rgba(255,255,255,0.07)' }}>
+          <h1 className="text-white text-lg font-medium mb-1">Crear cuenta</h1>
+          <p className="text-gray-500 text-sm mb-6">Empieza a fidelizar a tus clientes hoy</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-widest mb-1.5 block">
+              <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">
                 Nombre del negocio
               </label>
               <input
@@ -71,18 +95,18 @@ export default function RegistroPage() {
                 onChange={(e) => setForm(f => ({ ...f, nombre: e.target.value }))}
                 required
                 placeholder="Ej: Clínica Dental Sol, Salón Eva, Cafetería La Plaza..."
-                className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#c9a96e]/40 border border-white/5"
+                className="w-full bg-[#1f1f1f] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#5C47FF]/50 border border-white/5"
               />
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-widest mb-1.5 block">
+              <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">
                 Tipo de negocio
               </label>
               <select
                 value={form.tipo_negocio}
                 onChange={(e) => setForm(f => ({ ...f, tipo_negocio: e.target.value }))}
-                className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#c9a96e]/40 border border-white/5"
+                className="w-full bg-[#1f1f1f] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#5C47FF]/50 border border-white/5"
               >
                 {TIPOS.map(t => (
                   <option key={t.id} value={t.id}>{t.label}</option>
@@ -91,7 +115,7 @@ export default function RegistroPage() {
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-widest mb-1.5 block">
+              <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">
                 Email
               </label>
               <input
@@ -101,12 +125,12 @@ export default function RegistroPage() {
                 required
                 placeholder="hola@tunegocio.com"
                 autoComplete="email"
-                className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#c9a96e]/40 border border-white/5"
+                className="w-full bg-[#1f1f1f] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#5C47FF]/50 border border-white/5"
               />
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-widest mb-1.5 block">
+              <label className="text-xs text-gray-500 uppercase tracking-widest mb-1.5 block">
                 Contraseña
               </label>
               <input
@@ -117,7 +141,7 @@ export default function RegistroPage() {
                 minLength={8}
                 placeholder="Mínimo 8 caracteres"
                 autoComplete="new-password"
-                className="w-full bg-[#2a2a2a] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#c9a96e]/40 border border-white/5"
+                className="w-full bg-[#1f1f1f] text-white rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#5C47FF]/50 border border-white/5"
               />
             </div>
 
@@ -128,7 +152,8 @@ export default function RegistroPage() {
             <button
               type="submit"
               disabled={cargando}
-              className="w-full bg-[#c9a96e] text-[#0d0d0d] font-bold py-3 rounded-xl text-sm mt-2 transition-opacity disabled:opacity-50 hover:bg-[#d4b87d]"
+              className="w-full font-medium py-3 rounded-xl text-sm mt-2 transition-all disabled:opacity-50"
+              style={{ backgroundColor: '#5C47FF', color: 'white' }}
             >
               {cargando ? 'Creando cuenta...' : 'Empezar gratis →'}
             </button>
