@@ -35,7 +35,10 @@ export default function NuevoRestauranteBtn() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-700 transition-colors"
+        className="flex items-center gap-2 px-4 py-2 text-white text-sm font-medium rounded-lg transition-colors"
+        style={{ backgroundColor: '#5C47FF' }}
+        onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#4a38e0')}
+        onMouseLeave={e => (e.currentTarget.style.backgroundColor = '#5C47FF')}
       >
         <span className="text-lg leading-none">+</span> Nuevo negocio
       </button>
@@ -48,19 +51,19 @@ export default function NuevoRestauranteBtn() {
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Nombre *</label>
                 <input required value={form.nombre} onChange={e => handleNombre(e.target.value)}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5C47FF]/40"
                   placeholder="El Socarrat" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Subtítulo</label>
                 <input value={form.subtitulo} onChange={e => setForm(f => ({ ...f, subtitulo: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5C47FF]/40"
                   placeholder="Ej: Clínica, Salón de belleza, Cafetería..." />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Slug (URL) *</label>
                 <input required value={form.slug} onChange={e => setForm(f => ({ ...f, slug: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-gray-900"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#5C47FF]/40"
                   placeholder="el-socarrat" />
                 <p className="text-xs text-gray-400 mt-1">carta-menu-topaz.vercel.app/<span className="font-mono">{form.slug || '...'}</span></p>
               </div>
@@ -83,7 +86,7 @@ export default function NuevoRestauranteBtn() {
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">WiFi (opcional)</label>
                 <input value={form.wifi} onChange={e => setForm(f => ({ ...f, wifi: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5C47FF]/40"
                   placeholder="nombre-de-la-red" />
               </div>
 
@@ -95,7 +98,8 @@ export default function NuevoRestauranteBtn() {
                   Cancelar
                 </button>
                 <button type="submit" disabled={loading}
-                  className="flex-1 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors">
+                  className="flex-1 px-4 py-2 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                  style={{ backgroundColor: '#5C47FF' }}>
                   {loading ? 'Creando...' : 'Crear negocio'}
                 </button>
               </div>

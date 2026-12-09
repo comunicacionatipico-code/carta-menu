@@ -30,12 +30,12 @@ export default async function UsuariosPage() {
   const [restaurantes, usuarios] = await Promise.all([getRestaurantes(), getUsuarios()])
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
+    <div className="min-h-screen bg-[#f7f7f8] p-8">
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center gap-4 mb-8">
-          <a href="/admin" className="text-gray-400 hover:text-gray-700 text-lg">←</a>
+          <a href="/admin" className="text-gray-400 hover:text-[#5C47FF] text-lg transition-colors">←</a>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Gestión de usuarios</h1>
+            <h1 className="text-xl font-medium text-gray-900">Gestión de usuarios</h1>
             <p className="text-sm text-gray-500 mt-0.5">Añade usuarios y asígnalos a negocios</p>
           </div>
         </div>
