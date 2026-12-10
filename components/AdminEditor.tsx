@@ -227,7 +227,7 @@ export default function AdminEditor({ restaurante: inicial, slug }: { restaurant
       {/* TOPBAR */}
       <div className="sticky top-0 z-40 bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Link href="/admin" className="text-gray-400 hover:text-[#5C47FF] transition-colors text-lg leading-none">←</Link>
+          <Link href={`/admin/${slug}`} className="text-gray-400 hover:text-[#5C47FF] transition-colors text-lg leading-none">←</Link>
           <div
             className="w-7 h-7 rounded-md"
             style={{ backgroundColor: data.color_primario }}
