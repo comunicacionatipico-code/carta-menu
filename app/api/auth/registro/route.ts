@@ -142,15 +142,14 @@ export async function POST(req: NextRequest) {
     trial_ends_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
   }
 
-  // Try insert with optional columns first, fall back without them
+  // Try insert with optional columns first, fall back without them if column missing
   let { data: user, error } = await supabase
     .from('usuarios')
     .insert({ ...baseInsert, telefono: telefono?.trim() || null, servicios: servicios ?? [] })
     .select('id, usuario, restaurantes')
     .single()
 
-  if (error?.code === '42703') {
-    // Column doesn't exist — retry without optional fields
+  if (error && (error.code === '42703' || error.message?.includes('column') || error.message?.includes('telefono') || error.message?.includes('servicios'))) {
     const result = await supabase
       .from('usuarios')
       .insert(baseInsert)
@@ -161,8 +160,8 @@ export async function POST(req: NextRequest) {
   }
 
   if (error || !user) {
-    console.error('[registro] insert error:', error)
-    return NextResponse.json({ error: 'Error al crear la cuenta' }, { status: 500 })
+    console.error('[registro] insert error:', JSON.stringify(error))
+    return NextResponse.json({ error: `Error al crear la cuenta: ${error?.message ?? 'unknown'}` }, { status: 500 })
   }
 
   const token = await signSession({
